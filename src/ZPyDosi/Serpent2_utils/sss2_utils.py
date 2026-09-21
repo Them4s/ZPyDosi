@@ -29,17 +29,20 @@ def get_sss_res(path, key):   #key : get_res
         path=path[:-6]+"1_res.m"
         print("Warning in get_sss_res for "+str(key)+", change from tmp to tmp1")
     lines = open(path).readlines()
-    while key not in lines[0]: lines.pop(0)
-    if lines[0].split()[-3] != "=" :
-        vals = lines[0].split("]")[1].split("[")[1].split()
-        v = np.array(lmap(lambda s:float(s), vals[0:-1:2]))
-        s = np.array(lmap(lambda s:float(s), vals[1::2]))
-        if len(v)==1:
-            return v[0], v[0]*s[0]
-        return v, v*s
-    else :
-        v = float(lines[0].split()[-2])
-        return v
+    for line in lines:
+        if key in line:
+            if line.split()[-3] != "=" :
+                vals = line.split("]")[1].split("[")[1].split()
+                v = np.array(lmap(lambda s:float(s), vals[0:-1:2]))
+                s = np.array(lmap(lambda s:float(s), vals[1::2]))
+                if len(v)==1:
+                    return v[0], v[0]*s[0]
+                return v, v*s
+            else :
+                v = float(line.split()[-2])
+                return v
+    print("{} not found in {}".format(key,path))
+    exit()
 
 def get_sss_det(path, key, mid_E=False, no_E=False,spatial=False,time=False):   #key : get_res
     """
