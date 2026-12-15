@@ -1,0 +1,6 @@
+Fu_p13_Eu152_only;;
+fit_order;7;
+sigma_cut [%];1;
+check_cascade;True;
+eff_data;path_list;
+;Eu152_Fu;

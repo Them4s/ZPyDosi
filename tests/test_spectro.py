@@ -22,6 +22,7 @@ def run_script(tmp_path, *args):
         f"stdout:\n{proc.stdout}\n"
         f"stderr:\n{proc.stderr}\n"
     )
+    return proc
 
 arg_csv="csv_data="+str(ROOT / "tests" / "test_case.xlsx")
 ard_dosi="csv_dosi="+str(ROOT / "tests" / "test_data" / "dosi.xlsx")
@@ -56,3 +57,50 @@ def test_my_script(tmp_path):
         "csv={}/test_data/spectro_files/meas_hpge_calib.xlsx".format(tmp_path),
         "case=Eu152_Fu", "serv=1"
     )
+
+
+def test_efficiency_calibration(tmp_path):
+    """Efficiency calibration branch of the spectrometry chain (TUTORIAL.md steps A3b, A4, A5):
+    count a calibration source, check true-coincidence summing, fit the efficiency curve,
+    then redo the summing check with the fitted curve.
+    Scripts may print an ERROR and still exit with code 0, so the expected outputs are checked too."""
+    dest_data = tmp_path / "test_data"
+    shutil.copytree(TEST_DATA_DIR, dest_data)
+    # check_cascade1.py reads data_spectrometry/ from the working folder
+    shutil.copytree(dest_data / "spectro_files" / "data_spectrometry", tmp_path / "data_spectrometry")
+    # spectrum_counter11.py does not create its output folder
+    (tmp_path / "spectrum_count_out").mkdir()
+    spectro = ROOT / "Scripts" / "Spectrometry"
+
+    # A3b: count the Eu-152 source -> efficiency at each gamma line
+    run_script(
+        tmp_path,
+        str(spectro / "spectrum_counter11.py"),
+        "csv=test_data/spectro_files/meas_hpge_calib.xlsx", "case=Eu152_Fu", "serv=1"
+    )
+    count_out = tmp_path / "spectrum_count_out" / "Eu152_Fu"
+    assert count_out.is_file()
+    assert "eff_sig" in count_out.read_text()
+
+    # A4: coincidence-summing check, without a calibration (flat 0.2 % efficiency)
+    proc = run_script(tmp_path, str(spectro / "check_cascade1.py"))
+    assert "no calibration file <calib_out> found" in proc.stdout
+    assert "coinc maxi" in (tmp_path / "check_cascade.txt").read_text()
+
+    # A5: fit the efficiency curve on the Eu-152 points only
+    proc = run_script(
+        tmp_path,
+        str(spectro / "spectrum_calib2.py"),
+        "csv=test_data/spectro_files/eff_calib_Eu152_Fu.csv", "case=Fu_p13_Eu152_only", "n_sample=256"
+    )
+    assert "ERROR" not in proc.stdout, proc.stdout
+    calib = tmp_path / "spectrum_calib_out" / "calib.txt"
+    assert calib.is_file()
+    assert [line.split()[0] for line in calib.read_text().splitlines()[:7]] == \
+        ["raw_data_e", "raw_data_v", "raw_data_s", "nrj", "eff", "stdv", "stdv_rel"]
+
+    # A4 again, now with the fitted curve as calib_out
+    shutil.copyfile(calib, tmp_path / "calib_out")
+    proc = run_script(tmp_path, str(spectro / "check_cascade1.py"))
+    assert "no calibration file <calib_out> found" not in proc.stdout
+    assert "coinc maxi" in (tmp_path / "check_cascade.txt").read_text()
