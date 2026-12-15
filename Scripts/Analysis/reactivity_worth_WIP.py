@@ -1,7 +1,10 @@
-# py ~/Link_to_analysis/python/irrad/reactivity_worth_WIP.py csv_data=$csv_data csv_dosi=$csv_dosi
+# py reactivity_worth_WIP.py csv_data=$csv_data csv_dosi=$csv_dosi
+import os
+
 from ZPyDosi.Common.utils_general import lmap
 from ZPyDosi.Common.GetParam import get_param_vari
 from ZPyDosi.DataIrrad.DataIrrad import DataIrrad
+from ZPyDosi.Stats.Stats import cor_sig_to_cov
 import numpy as np
 import datetime
 from scipy.optimize import curve_fit
@@ -22,6 +25,14 @@ beta_J33_sig=beta_J33*beta_J33_rel
 lambda_J33=np.array([1.24667E-02,  2.82917E-02,4.25244E-02,1.33042E-01 , 2.92467E-01 , 6.66488E-01 , 1.63478E+00 , 3.55460E+00 ])
 Lambda_J33=4.76746E-05
 CFUL_clock_factor=1.000 #correction with respect to SAFFRON
+
+def IVW_mean(X,unc):
+    X=np.array(X)
+    unc=np.array(unc)
+    w=1/unc**2
+    mean=sum(w*X)/sum(w)
+    sig=(1/sum(w))**0.5
+    return mean,sig
 
 def to_datetime(hour):
     if isinstance(hour,datetime.datetime):
@@ -907,6 +918,7 @@ for i in range(len(dico["Exp"])):
     
 data_sss_keff= pd.DataFrame(data=dico)
 data_sss_keff= data_sss_keff.drop_duplicates(subset=["Exp"])
+# data_rho=data_sss_keff
 data_rho=data_sss_keff.set_index("Exp")
 print(data_rho)
 # for ind in data_rho.index:
@@ -921,26 +933,42 @@ Drho_s=[]
 Cor_rho=[]
 Cor_rho_s=[]
 Drho_corr=[]
+CEA_Drho_corr=[]
 Drho_corr_s=[]
 Names=data_sss_keff["Exp"].to_list()
 l_Name=[]
+CEA_Drho=np.array([2.9000, 0.5000, 4.7000, 0.5000, 2.3000, 4.9000, -0.2000, 0.9000, 3.6000, 0.5000, 2.0000, 5.4000])
+CEA_Drho_s=np.array([1.5800, 1.2854, 1.2852, 1.2873, 1.2868, 1.2845, 1.2873, 1.2868, 1.2845, 1.2868, 1.2862, 1.2857])
 
-
+# print(data_rho["rho"].to_numpy())
+# print(data_rho["M_end"].to_numpy())
+# print(Names)
 l_val=[]
+l_rho  =data_rho["rho"].to_numpy()
+l_rho_s=data_rho["rho_sig"].to_numpy()
+l_M_start=data_rho["M_start"].tolist()
+l_M_end=data_rho["M_end"].tolist()
+l_F_start=data_rho["F_start"].tolist()
+l_path=data_rho["moni_path"].tolist()
+i_CEA=0
 for i in range(len(Names)):
-    A_rho  +=[1e5*(data_rho["rho"][i])]
-    A_rho_s  +=[1e5*(data_rho["rho_sig"][i])]
+    A_rho  +=[1e5*(data_rho["rho"].to_numpy()[i])]
+    A_rho_s  +=[1e5*(data_rho["rho_sig"].to_numpy()[i])]
+    # print(i)
     if "crit" in Names[i]:
        print(Names[i])
        l_Name+=[Names[i]]
-       DC=DataCrit(data_rho["moni_path"][i],Mes_start=data_rho["F_start"][i],P_start=data_rho["M_start"][i],P_end=data_rho["M_end"][i])
+       DC=DataCrit(l_path[i],Mes_start=l_F_start[i],P_start=l_M_start[i],P_end=l_M_end[i])
        val=DC.Delta_rho()
     #    DC.Plot_fit()
        l_val+=[val]
-       Drho  +=[1e5*(data_rho["rho"][i]-data_rho.loc[replace_all(Names[i],["Ni","Fe","SS","Cr"],"Wa")].loc["rho"])]
-       Drho_s+=[1e5*(data_rho["rho_sig"][i]**2 + data_rho.loc[replace_all(Names[i],["Ni","Fe","SS","Cr"],"Wa")].loc["rho_sig"]**2)**0.5]
-       Drho_corr  +=[(1e5*data_rho["rho"][i] - val  -1e5*data_rho.loc[replace_all(Names[i],["Ni","Fe","SS","Cr"],"Wa")].loc["rho"])]
-    #    Drho_corr_s+=[1e5*(data_rho["rho_sig"][i]**2 + data_rho.loc[replace_all(Names[i],["Ni","Fe","SS","Cr"],"Wa")].loc["rho_sig"]**2)**0.5]
+       Drho  +=[1e5*(l_rho[i]-data_rho.loc[replace_all(Names[i],["Ni","Fe","SS","Cr"],"Wa")].loc["rho"])]
+       Drho_s+=[1e5*(l_rho_s[i]**2 + data_rho.loc[replace_all(Names[i],["Ni","Fe","SS","Cr"],"Wa")].loc["rho_sig"]**2)**0.5]
+       Drho_corr  +=[(1e5*l_rho[i] - val  -1e5*data_rho.loc[replace_all(Names[i],["Ni","Fe","SS","Cr"],"Wa")].loc["rho"])]
+       if i_CEA < len(CEA_Drho):
+           CEA_Drho_corr  +=[(CEA_Drho[i_CEA] - val)]
+       i_CEA+=1
+    #    Drho_corr_s+=[1e5*(l_rho_s**2 + data_rho.loc[replace_all(Names[i],["Ni","Fe","SS","Cr"],"Wa")].loc["rho_sig"]**2)**0.5]
     #    DC.CalcRho()
        Cor_rho+=[DC.Delta_rho()]
        Cor_rho_s+=[DC.Delta_rho(True)[1]]
@@ -956,6 +984,9 @@ for ind in data_rho.index:
 Drho  =np.array(Drho  )
 print("Delta_rho 197 cm: {} pcm".format(ref_worth_SE([197])[0]-ref_worth_SE([187])[0]))
 print("Delta_rho 207 cm: {} pcm".format(ref_worth_SE([207])[0]-ref_worth_SE([187])[0]))
+CEA_Drho=np.array([2.9000, 0.5000, 4.7000, 0.5000, 2.3000, 4.9000, -0.2000, 0.9000, 3.6000, 0.5000, 2.0000, 5.4000])
+CEA_Drho_s=np.array([1.5800, 1.2854, 1.2852, 1.2873, 1.2868, 1.2845, 1.2873, 1.2868, 1.2845, 1.2868, 1.2862, 1.2857])
+
 plt.figure()
 plt.errorbar(np.arange(len(A_rho)),A_rho,A_rho_s,linestyle="")
 l_c_all=["k"]*20+["r","b","g","r","b","g","r","b","g","r","b","g","r","b","g"]
@@ -969,90 +1000,221 @@ Drho_s=np.array(Drho_s)
 Cor_rho=np.array(Cor_rho)
 print(Cor_rho)
 print(Cor_rho_s)
+os.makedirs("reactivity_worth_out",exist_ok=True)
+plt.savefig("reactivity_worth_out/reactivity_worth_all.png",dpi=300)
 fig=plt.figure()
 plt.subplot(221)
-# plt.errorbar(range(len(Drho[:-3])),Drho[:-3],(Drho_s[:-3]**2-0.5**2)**0.5,linestyle="")
+# plt.errorbar(range(len(Drho[:-3])),Drho[:-3],(Drho_s[:-3]**2-0.6**2)**0.5,linestyle="")
 l_c=["r","b","g","r","b","g","r","b","g","r","b","g"]
 for i in range(12):
-    plt.errorbar(range(len(Drho[:-3]))[i],Drho[:-3][i],((Drho_s[:-3]**2-0.5**2)**0.5)[i],c=l_c[i],linestyle="")
+    plt.errorbar(range(len(Drho[:-3]))[i],Drho[:-3][i],((Drho_s[:-3]**2-0.6**2)**0.5)[i],c=l_c[i],linestyle="")
     plt.text(i+0.1,Drho[:-3][i],l_Name[:-3][i][3:5].replace("SS","304L"))
-plt.hlines(np.mean(Drho[:-3]),-0.5,11.5)
+M,S=IVW_mean(Drho[:-3],Drho_s[:-3])
+plt.hlines(M,-0.5,11.5)
+plt.fill_between([-0.5,11.5],[M-S,M-S],[M+S,M+S],alpha=0.2)
 plt.title("All Configuration wrt. Water")
 plt.xlim(-0.5,11.5)
 plt.ylabel(r"$\Delta \rho$ (pcm)")
 plt.xlabel("Experiment (-)")
 plt.subplot(222)
-plt.errorbar(range(len(Drho[0:-3:3])),Drho[0:-3:3],(Drho_s[0:-3:3]**2-0.5**2)**0.5,c=l_c[0],linestyle="")
+plt.errorbar(range(len(Drho[0:-3:3])),Drho[0:-3:3],(Drho_s[0:-3:3]**2-0.6**2)**0.5,c=l_c[0],linestyle="")
 for i in range(4):
     plt.text(i+0.1,Drho[0:-3:3][i],l_Name[0:-3:3][i][3:5].replace("SS","304L"))
-plt.hlines(np.mean(Drho[0:-3:3]),-0.5,3.5)
+M,S=IVW_mean(Drho[0:-3:3],Drho_s[0:-3:3])
+plt.hlines(M,-0.5,3.5)
+plt.fill_between([-0.5,3.5],[M-S,M-S],[M+S,M+S],alpha=0.2)
 plt.title("Water level criticality")
 plt.xlim(-0.5,3.5)
 plt.ylabel(r"$\Delta \rho$ (pcm)")
 plt.xlabel("Experiment (-)")
 plt.subplot(223)
-plt.errorbar(range(len(Drho[1:-3:3])),Drho[1:-3:3],(Drho_s[1:-3:3]**2-0.5**2)**0.5,c=l_c[1],linestyle="")
+plt.errorbar(range(len(Drho[1:-3:3])),Drho[1:-3:3],(Drho_s[1:-3:3]**2-0.6**2)**0.5,c=l_c[1],linestyle="")
 for i in range(4):
     plt.text(i+0.1,Drho[1:-3:3][i],l_Name[1:-3:3][i][3:5].replace("SS","304L"))
-plt.hlines(np.mean(Drho[1:-3:3]),-0.5,3.5)
+M,S=IVW_mean(Drho[1:-3:3],Drho_s[1:-3:3])
+plt.hlines(M,-0.5,3.5)
+plt.fill_between([-0.5,3.5],[M-S,M-S],[M+S,M+S],alpha=0.2)
 plt.title("North Control Rod Criticality")
 plt.xlim(-0.5,3.5)
 plt.ylabel(r"$\Delta \rho$ (pcm)")
 plt.xlabel("Experiment (-)")
 plt.subplot(224)
-plt.errorbar(range(len(Drho[2:-3:3])),Drho[2:-3:3],(Drho_s[2:-3:3]**2-0.5**2)**0.5,c=l_c[2],linestyle="")
+plt.errorbar(range(len(Drho[2:-3:3])),Drho[2:-3:3],(Drho_s[2:-3:3]**2-0.6**2)**0.5,c=l_c[2],linestyle="")
 for i in range(4):
     plt.text(i+0.1,Drho[2:-3:3][i],l_Name[2:-3:3][i][3:5].replace("SS","304L"))
-plt.hlines(np.mean(Drho[2:-3:3]),-0.5,3.5)
+M,S=IVW_mean(Drho[2:-3:3],Drho_s[2:-3:3])
+plt.hlines(M,-0.5,3.5)
+plt.fill_between([-0.5,3.5],[M-S,M-S],[M+S,M+S],alpha=0.2)
 plt.title("South Control Rod Criticality")
 plt.xlim(-0.5,3.5)
 plt.ylabel(r"$\Delta \rho$ (pcm)")
 plt.xlabel("Experiment (-)")
 fig.tight_layout()
-
 tmp=np.array(Drho_corr[-3:].tolist()*4)
 fig=plt.figure()
 plt.subplot(221)
-# plt.errorbar(range(len(Drho[:-3])),Drho_corr[:-3]+tmp,(Drho_s[:-3]**2-0.5**2)**0.5,linestyle="")
+# plt.errorbar(range(len(Drho[:-3])),Drho_corr[:-3]+tmp,(Drho_s[:-3]**2-0.6**2)**0.5,linestyle="")
 # print(Drho_corr[:-3]+tmp)
+
+
+
 for i in range(12):
-    plt.errorbar(range(len(Drho[:-3]))[i],(Drho_corr[:-3]+tmp)[i],((Drho_s[:-3]**2-0.5**2)**0.5)[i],c=l_c[i],linestyle="")
+    plt.errorbar(range(len(Drho[:-3]))[i],(Drho_corr[:-3]+tmp)[i],((Drho_s[:-3]**2-0.6**2)**0.5)[i],c=l_c[i],linestyle="")
+    plt.errorbar(range(len(Drho[:-3]))[i],(Drho_corr[:-3]+tmp)[i],Drho_s[:-3][i],c=l_c[i],linestyle="",alpha=0.2)
     plt.text(i+0.1,Drho_corr[:-3][i],l_Name[:-3][i][3:5].replace("SS","304L"))
-plt.hlines(np.mean(Drho_corr[:-3]),-0.5,11.5)
+# M,S=IVW_mean(Drho_corr[:-3]+tmp,((Drho_s[:-3]**2-0.6**2)**0.5))
+V=Drho_corr[:-3]+tmp
+Sig=((Drho_s[:-3]**2)**0.5)
+Cor=np.ones((len(V),len(V)))*0.36 +np.diag([0.64]*len(V))
+Cov=cor_sig_to_cov(Cor,Sig)
+A_v=np.random.multivariate_normal(V,Cov,2**16)
+A_M=np.mean(A_v,axis=1)
+M=np.mean(A_M)
+S=np.std(A_M)
+plt.hlines(M,-0.5,11.5)
+plt.fill_between([-0.5,11.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid")
+print(M,S)
+# M,S=IVW_mean(CEA_Drho_corr+tmp,((CEA_Drho_s**2-0.6**2)**0.5))
+V=CEA_Drho_corr+tmp
+Sig=(CEA_Drho_s)
+Cor=np.ones((len(V),len(V)))*0.5 +np.diag([0.5]*len(V))
+Cov=cor_sig_to_cov(Cor,Sig)
+A_v=np.random.multivariate_normal(V,Cov,2**16)
+A_M=np.mean(A_v,axis=1)
+M=np.mean(A_M)
+S=np.std(A_M)
+plt.hlines(M,-0.5,11.5,color="g",label="Tripoli-4®")
+plt.fill_between([-0.5,11.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid",color="g")
+print(M,S)
+plt.legend()
+# M,S=IVW_mean(CEA_Drho,((CEA_Drho_s**2-0.6**2)**0.5))
+# plt.hlines(M,-0.5,11.5)
+# plt.fill_between([-0.5,11.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid")
 plt.title("All Configuration wrt. Water")
 plt.xlim(-0.5,11.5)
 plt.ylabel(r"Corrected $\Delta \rho$ (pcm)")
 plt.xlabel("Experiment (-)")
+
 plt.subplot(222)
-plt.errorbar(range(len(Drho[0:-3:3])),Drho_corr[0:-3:3]+Drho_corr[-3],(Drho_s[0:-3:3]**2-0.5**2)**0.5,c=l_c[0],linestyle="")
+plt.errorbar(range(len(Drho[0:-3:3])),Drho_corr[0:-3:3]+Drho_corr[-3],(Drho_s[0:-3:3]**2-0.6**2)**0.5,c=l_c[0],linestyle="")
+plt.errorbar(range(len(Drho[0:-3:3])),Drho_corr[0:-3:3]+Drho_corr[-3],(Drho_s[0:-3:3]**2)**0.5,c=l_c[0],linestyle="",alpha=0.2)
 for i in range(4):
     plt.text(i+0.1,Drho_corr[0:-3:3][i],l_Name[0:-3:3][i][3:5].replace("SS","304L"))
-plt.hlines(np.mean(Drho_corr[0:-3:3]),-0.5,3.5)
+# M,S=IVW_mean(Drho_corr[0:-3:3]+Drho_corr[-3],(Drho_s[0:-3:3]**2-0.6**2)**0.5)
+V=Drho_corr[0:-3:3]+Drho_corr[-3]
+Sig=Drho_s[0:-3:3]
+Cor=np.ones((len(V),len(V)))*0.36 +np.diag([0.64]*len(V))
+Cov=cor_sig_to_cov(Cor,Sig)
+A_v=np.random.multivariate_normal(V,Cov,2**16)
+A_M=np.mean(A_v,axis=1)
+M=np.mean(A_M)
+S=np.std(A_M)
+plt.hlines(M,-0.5,3.5)
+plt.fill_between([-0.5,3.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid")
+print(M,S)
+# M,S=IVW_mean(CEA_Drho_corr[0::3]+Drho_corr[-3],((CEA_Drho_s[0::3]**2-0.6**2)**0.5))
+V=CEA_Drho_corr[0::3]+Drho_corr[-3]
+Sig=CEA_Drho_s[0::3]
+Cor=np.ones((len(V),len(V)))*0.5 +np.diag([0.5]*len(V))
+Cov=cor_sig_to_cov(Cor,Sig)
+A_v=np.random.multivariate_normal(V,Cov,2**16)
+A_M=np.mean(A_v,axis=1)
+M=np.mean(A_M)
+S=np.std(A_M)
+plt.hlines(M,-0.5,3.5,color="g",label="Tripoli-4®")
+plt.fill_between([-0.5,3.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid",color="g")
+print(M,S)
+plt.legend()
+# M,S=IVW_mean(CEA_Drho[0::3],((CEA_Drho_s[0::3]**2-0.6**2)**0.5))
+# plt.hlines(M,-0.5,11.5)
+# plt.fill_between([-0.5,11.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid")
 plt.title("Water level criticality")
 plt.xlim(-0.5,3.5)
 plt.ylabel(r"Corrected $\Delta \rho$ (pcm)")
 plt.xlabel("Experiment (-)")
+
 plt.subplot(223)
-plt.errorbar(range(len(Drho[1:-3:3])),Drho_corr[1:-3:3]+Drho_corr[-2],(Drho_s[1:-3:3]**2-0.5**2)**0.5,c=l_c[1],linestyle="")
+plt.errorbar(range(len(Drho[1:-3:3])),Drho_corr[1:-3:3]+Drho_corr[-2],(Drho_s[1:-3:3]**2-0.6**2)**0.5,c=l_c[1],linestyle="")
+plt.errorbar(range(len(Drho[1:-3:3])),Drho_corr[1:-3:3]+Drho_corr[-2],(Drho_s[1:-3:3]**2)**0.5,c=l_c[1],linestyle="",alpha=0.2)
 for i in range(4):
     plt.text(i+0.1,Drho_corr[1:-3:3][i],l_Name[1:-3:3][i][3:5].replace("SS","304L"))
-plt.hlines(np.mean(Drho_corr[1:-3:3]),-0.5,3.5)
+# M,S=IVW_mean(Drho_corr[1:-3:3]+Drho_corr[-2],(Drho_s[1:-3:3]**2-0.6**2)**0.5)
+V=Drho_corr[1:-3:3]+Drho_corr[-2]
+Sig=Drho_s[1:-3:3]
+Cor=np.ones((len(V),len(V)))*0.36 +np.diag([0.64]*len(V))
+Cov=cor_sig_to_cov(Cor,Sig)
+A_v=np.random.multivariate_normal(V,Cov,2**16)
+A_M=np.mean(A_v,axis=1)
+M=np.mean(A_M)
+S=np.std(A_M)
+plt.hlines(M,-0.5,3.5)
+plt.fill_between([-0.5,3.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid")
+print(M,S)
+# M,S=IVW_mean(CEA_Drho_corr[1::3]+Drho_corr[-2],((CEA_Drho_s[1::3]**2-0.6**2)**0.5))
+V=CEA_Drho_corr[1::3]+Drho_corr[-2]
+Sig=CEA_Drho_s[1::3]
+Cor=np.ones((len(V),len(V)))*0.5 +np.diag([0.5]*len(V))
+Cov=cor_sig_to_cov(Cor,Sig)
+A_v=np.random.multivariate_normal(V,Cov,2**16)
+A_M=np.mean(A_v,axis=1)
+M=np.mean(A_M)
+S=np.std(A_M)
+plt.hlines(M,-0.5,3.5,color="g",label="Tripoli-4®")
+plt.fill_between([-0.5,3.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid",color="g")
+print(M,S)
+plt.legend()
+# M,S=IVW_mean(CEA_Drho[1::3],((CEA_Drho_s[1::3]**2-0.6**2)**0.5))
+# plt.hlines(M,-0.5,11.5)
+# plt.fill_between([-0.5,11.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid")
 plt.title("North Control Rod Criticality")
 plt.xlim(-0.5,3.5)
 plt.ylabel(r"Corrected $\Delta \rho$ (pcm)")
 plt.xlabel("Experiment (-)")
+
 plt.subplot(224)
-plt.errorbar(range(len(Drho[2:-3:3])),Drho_corr[2:-3:3]+Drho_corr[-1],(Drho_s[2:-3:3]**2-0.5**2)**0.5,c=l_c[2],linestyle="")
+plt.errorbar(range(len(Drho[2:-3:3])),Drho_corr[2:-3:3]+Drho_corr[-1],(Drho_s[2:-3:3]**2-0.6**2)**0.5,c=l_c[2],linestyle="")
+plt.errorbar(range(len(Drho[2:-3:3])),Drho_corr[2:-3:3]+Drho_corr[-1],(Drho_s[2:-3:3]**2)**0.5,c=l_c[2],linestyle="",alpha=0.2)
 for i in range(4):
     plt.text(i+0.1,Drho_corr[2:-3:3][i],l_Name[1:-3:3][i][3:5].replace("SS","304L"))
-plt.hlines(np.mean(Drho_corr[2:-3:3]),-0.5,3.5)
+# M,S=IVW_mean(Drho_corr[2:-3:3],(Drho_s[2:-3:3]**2-0.6**2)**0.5)
+V=Drho_corr[2:-3:3]+Drho_corr[-1]
+Sig=Drho_s[2:-3:3]
+Cor=np.ones((len(V),len(V)))*0.36 +np.diag([0.64]*len(V))
+Cov=cor_sig_to_cov(Cor,Sig)
+A_v=np.random.multivariate_normal(V,Cov,2**16)
+A_M=np.mean(A_v,axis=1)
+M=np.mean(A_M)
+S=np.std(A_M)
+plt.hlines(M,-0.5,3.5)
+plt.fill_between([-0.5,3.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid")
+print(M,S)
+# M,S=IVW_mean(CEA_Drho_corr[2::3]+Drho_corr[-1],((CEA_Drho_s[2::3]**2-0.6**2)**0.5))
+V=CEA_Drho_corr[2::3]+Drho_corr[-1]
+Sig=CEA_Drho_s[2::3]
+Cor=np.ones((len(V),len(V)))*0.5 +np.diag([0.5]*len(V))
+Cov=cor_sig_to_cov(Cor,Sig)
+A_v=np.random.multivariate_normal(V,Cov,2**16)
+A_M=np.mean(A_v,axis=1)
+M=np.mean(A_M)
+S=np.std(A_M)
+plt.hlines(M,-0.5,3.5,color="g",label="Tripoli-4®")
+plt.fill_between([-0.5,3.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid",color="g")
+print(M,S)
+plt.legend()
+# M,S=IVW_mean(CEA_Drho[2::3],((CEA_Drho_s[2::3]**2-0.6**2)**0.5))
+# plt.hlines(M,-0.5,11.5)
+# plt.fill_between([-0.5,11.5],[M-S,M-S],[M+S,M+S],alpha=0.2,linestyle="solid")
 plt.title("South Control Rod Criticality")
 plt.xlim(-0.5,3.5)
 plt.ylabel(r"Corrected $\Delta \rho$ (pcm)")
 plt.xlabel("Experiment (-)")
 fig.tight_layout()
+plt.savefig("reactivity_worth_out/reactivity_worth_sub.png",dpi=300)
+print(M,S)
 plt.show()
-
+print(np.array(l_val))
+print(np.array(CEA_Drho))
+print(np.array(CEA_Drho_corr))
 exit()
 #without In1 because too short irrad (not always critical)
 dosi=["au","in2","ni_fe","al"]

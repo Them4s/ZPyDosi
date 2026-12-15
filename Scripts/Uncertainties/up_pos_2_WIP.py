@@ -151,7 +151,7 @@ gr_order = get_param_vari("gr_order", int,2) # to gain ram by decreasing the spe
 do_print = get_param_vari("do_print", bool,"False") # prints intermediate command lines
 redo=get_param_vari("redo",bool,"False") 
 
-data = DataIrrad(path_csv_data, path_csv_dosi, lcase_csv, load_ndup_nuis_tosuppress=False, load_up_pos_tosuppress=True, load_sss_results=False, load_sss_spectrum=False,group_order=gr_order, remove_data=do_rm)
+data = DataIrrad(path_csv_data, path_csv_dosi, lcase_csv, load_sss_results=False, load_sss_spectrum=False,group_order=gr_order, remove_data=do_rm)
 print ("#"*50)
 
 path = "up_pos_out/out_"+(data.get_key_for_up_pos())
@@ -233,7 +233,8 @@ for irand in range(nb_rand):
         path = path_todo + str(irand+1)+"/input"+"_mat_sss_2_of/perspectra"
         # print(path)r
         # exit()
-        bash_cmd="python3.10 /home/thomasligonnet/Link_to_analysis/python/Misc/reaction_rate_projector_up_pos.py input="+path_todo + str(irand+1)+"/input save_key=up_pos_out/num{}".format(irand+1)+(data.get_key_for_up_pos()) + " save_mat="+"_".join(lcase_csv[0].split("_")[1:] ) + " add_all={}".format(add_all) + " path_xsdata={}".format(data.path_xsdata) + " path_irdff_folder={}".format(data.path_iaea_data)
+        bash_cmd="python3.12 /home/ligonnet/PyLib/ZPyDosi/Scripts/Uncertainties/reaction_rate_projector_up_pos.py input="+path_todo + str(irand+1)+"/input save_key=up_pos_out/num{}".format(irand+1)+(data.get_key_for_up_pos()) + " save_mat="+"_".join(lcase_csv[0].split("_")[1:] ) + " add_all={}".format(add_all) + " path_xsdata={}".format(data.path_xsdata) + " path_irdff_folder={}".format(data.path_iaea_data)
+        # print(bash_cmd)
         processes  += [subprocess.Popen(bash_cmd.replace("&","").split(), stdout=subprocess.PIPE, stdin=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf8', preexec_fn=os.setsid)]
         # process = subprocess.Popen(bash_cmd.replace("&","").split(), stdout=subprocess.PIPE, stdin=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf8', preexec_fn=os.setsid)
         # process.wait()

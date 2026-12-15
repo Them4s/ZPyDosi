@@ -59,7 +59,11 @@ CEA_sig={"Cr_in1":[0.0290703481552497,0.0295562115858802,0,0.0299323396558536,0.
          "Fe_in1":[0.0290044102213872,0.0286619688191014,0,0.0305858978184471,0.0305538206097595,0.0309980933492659,0.0309588235427836,0.0292619149879786,0.0293389850731554],
          "Fe_au":[0.00852210982798841,0.00807007325758824,0,0.00973815624141539,0.0085117747297363,0.00873381236710324,0.00849939518110241,0.00924003460620422,0.00796684681140638],
          "Fe_in2":[0.00835754963525716,0.00863478075102601,0,0.00970209608260571,0.00989939535134201,0.0101836196208442,0.0114063755563283,0.0116603832508663,0.0117206076967452]}
-plot_CEA=False
+plot_CEA=True
+if plot_CEA:
+    txt_CEA="CEA"
+else:
+    txt_CEA=""
 use_CEA_Cr_al=False
 do_zoom=True
 print()
@@ -78,7 +82,7 @@ Do_load_nuis = get_param_vari("load_nuis",bool,"True") # Key: retro_nuis, additi
 Do_load_pos = get_param_vari("load_pos",bool,"True") # addition of argument (true by default)  that define wether or not up_pos are load (retrocompatibility)
 which_norm  = get_param_vari("which_norm", str, "None") # Choice of the dosimeter used for normalization, either "None", "Center", "Ref" or "Custom" Note: custom take ref dosimeter 
 MC_propagation=get_param_vari("MC_propa",bool,"True")
-is_offset_cst=get_param_vari("offset_cst",bool,"True")
+is_offset_cst=get_param_vari("offset_cst",bool,"False")
 do_chi=get_param_vari("do_chi",bool,"True")
 load_Factor=get_param_vari("load_Factor",bool,"True")
 CoC_mode=get_param_vari("CoC_mode",bool,"False") #C/C comparison mode
@@ -102,7 +106,10 @@ elif Exp_only:
     aff_param["ampli"] *=1.5
 elif len(lcase_csv)>10:
     fig = plt.figure(1, figsize=(16*4*1.3,9*4*1.3))
-    aff_param["ampli"] *=2
+    aff_param["ampli"] *=1.5
+elif len(lcase_csv)>4:
+    fig = plt.figure(1, figsize=(16*2*1.3,9*1.3))
+    aff_param["ampli"] *=1.5
 else:
     fig = plt.figure(1, figsize=(16*2*1.3,9*1.3))
     aff_param["ampli"] *=2
@@ -125,7 +132,8 @@ data_irrad = DataIrrad  (   path_csv_data,
                             remove_data=do_remove,
                             load_Factor=load_Factor,
                             load_ratio=True,
-                            unique_only=True  )
+                            unique_only=True,
+                            load_CEA=plot_CEA    )
 
 # print("COUCOU2")
 # exit()
@@ -174,7 +182,7 @@ c1,c2 = (0,0,0), (0.8,0,0.1)
 
 
 # dico_color = {"Al":(0.9,0.9,0.9), "Fe":(0.7,0.7,0.7), "In":(0.8,0.85,1), "Ni":(1,0.9,0.68), "Au":(1,1,0.7)}
-dico_color = {"Al":(0.6,0.6,0.6), "Fe":(0.2,0.2,0.2), "In":(0.3,0.3,1), "Ni":(0.8,0.6,0.4), "Au":(0.8,0.8,0.5)}
+dico_color = {"Al":(0.6,0.6,0.6), "Fe":(0.2,0.2,0.2), "In":(0.5,0.5,1), "Ni":(0.8,0.6,0.4), "Au":(0.8,0.8,0.5)}
 def get_c_elt(elt):
     if elt in dico_color:
         return dico_color[elt]
@@ -830,7 +838,7 @@ if which_norm in ["Center","Ref","Custom"]: #normalization process
 if No_Cov:
     CMoE_cov=np.diag(np.diag(CMoE_cov))
 l_chi2=[]
-if is_offset_cst and do_chi:
+if  do_chi:
     l_index=[]
     for i in range(len(CMoE_cov)):
         if CMoE_cov[i,i]**0.5<0.0001 or ("x" in  data_irrad.l_order[i]):
@@ -839,7 +847,8 @@ if is_offset_cst and do_chi:
     # print(l_index)
     # print(data_irrad.l_order)
     cova = np.delete(np.delete(CMoE_cov,l_index,axis=0),l_index,axis=1)
-    res  = np.delete(CMoE_val,l_index,axis=0)
+    v=CMoE_val if is_offset_cst else CMoE_val-1
+    res  = np.delete(v,l_index,axis=0)
     L_iso  = np.delete(data_irrad.l_iso,l_index,axis=0)
     L_case  = np.delete(data_irrad.l_case_csv,l_index,axis=0)
     cova_inv = np.linalg.inv(cova)
@@ -1103,6 +1112,13 @@ def Mega_plot(l_terms_a_aff=l_terms_a_aff):
         if (not do_remove) and (len(v)!=data_irrad.nb_dosi): data_irrad._remove_commented(True) # Will eventually do the job as long as the reduced array are  last in l_terms_a_aff
         l_cut_ND=[]
         lx = np.arange(len(cov))
+        if any([("Al-Pcr" in name) for name in data_irrad.l_name]):
+            i_bonus=0
+            for i in range(len(data_irrad.l_name)):
+                if data_irrad.l_name[i]=="Al-Pcr-9" or data_irrad.l_name[i]=="Al-PcrJ311-9" or data_irrad.l_name[i]=="Al-PcrIN-9":
+                    i_bonus+=1
+                lx[i]+=i_bonus
+                # print(lx[i])
         sig, cor = cov_to_sig_cor(cov)
         mini,maxi = minimaxi
         if maxi == 1: maxi = 1.001
@@ -1245,6 +1261,10 @@ def Mega_plot(l_terms_a_aff=l_terms_a_aff):
             # ymax_val2+=5
             ylim, pos =[ymin_val2, ymax_val2], np.arange(ymin_val2,ymax_val2,10).tolist()     #Key: graph_lim , Modification of the graph ylim as some In-i C/E are not visible
             if len(pos)<3 : pos=np.arange(ymin_val2,ymax_val2,5).tolist()
+            if plot_CEA:
+                cea_val=data_irrad.l_cea_v*100
+                cea_sig=data_irrad.l_cea_s*100
+
             l_iref=[]
             l_cut_ND += [-(lx[0]+lx[1])/2]
             id_cea_Cr_al=0
@@ -1264,12 +1284,12 @@ def Mega_plot(l_terms_a_aff=l_terms_a_aff):
                     else:
                         l_ax2[imat][1].errorbar([lx[idosi]], [(v[idosi]-1*int(do_minus))*100], [relunc_c_all[idosi]*100],c=get_c_elt(data_irrad.l_mat[idosi]),linewidth=lw, alpha=1)
                 # key_cea=lcase_csv[1][3:]
-                if (plot_CEA) and (key_cea in CEA_res.keys()) and  (idosi<9):
+                if (plot_CEA):
                     # print(idosi)
-                    l_ax2[imat][1].errorbar([lx[idosi]+0.4], [CEA_res[key_cea][idosi]*100], [CEA_sig[key_cea][idosi]*100],c="g",marker=".",alpha=0.8)
-                if (plot_CEA) and (key_cea in CEA_res.keys()) and (idosi>8)and (idosi<18):
+                    l_ax2[imat][1].errorbar([lx[idosi]+0.], [cea_val[idosi]], [cea_sig[idosi]],c="g",marker=".",alpha=0.8)
+                if (plot_CEA) and (key_cea in CEA_res.keys()) and (idosi>8)and (idosi<18) and False:
                     l_ax2[imat][1].errorbar([lx[idosi]+0.4], [CEA_res[key_cea][idosi-9]*100], [CEA_sig[key_cea][idosi-9]*100],c="g",marker=".",alpha=0.8)
-                if (plot_CEA) and (key_cea in CEA_res.keys()) and (idosi >= 18)and (idosi<27) and (key_cea+"_IN" in CEA_res.keys()):
+                if (plot_CEA) and (key_cea in CEA_res.keys()) and (idosi >= 18)and (idosi<27) and (key_cea+"_IN" in CEA_res.keys()) and False:
                     l_ax2[imat][1].errorbar([lx[idosi]+0.4], [CEA_res[key_cea+"_IN"][idosi-18]*100], [CEA_sig[key_cea+"_IN"][idosi-18]*100],c="g",marker=".",alpha=0.8)
                 if idosi < (len(v)-1):
                     if (data_irrad.l_aaa[idosi] != data_irrad.l_aaa[idosi+1]):
@@ -1414,7 +1434,7 @@ def Mega_plot(l_terms_a_aff=l_terms_a_aff):
                     if not Exp_only: dummy += aff(0,len(l_lib2), l_lib2, -0.5, lambda i: l_lib2[i],  lambda i:(0,0,0), False, True,centring="center", large_txt=True)
                 if not Exp_only: dummy += aff(0,len(l_lib), l_lib, -0.4 - 0.6*int(pdown), lambda i: l_lib[i],  lambda i:(0,0,0), False, True,centring="left")
                 # if len(l_lib2) <80: dummy += aff(0,len(l_lib2), l_lib2, -0.3, lambda i: l_lib2[i],  lambda i:(0,0,0), False, True,centring="center", large_txt=True)
-                if not Exp_only: dummy += aff(0,len(data_irrad.l_Activ_Energy), data_irrad.l_Activ_Energy, -2.1, lambda i: data_irrad.l_Activ_Energy[i],  lambda i:(0,0,0), True, True,centring="right")
+                if not Exp_only: dummy += aff(0,len(data_irrad.l_Activ_Energy), data_irrad.l_Activ_Energy, -2.1, lambda i: data_irrad.l_Activ_Energy[i],  lambda i:(0,0,0), True, True,centring="right",large_txt=True)
                 if len(l_chi2)==len(v) and not Exp_only:
                     print("TEST")
                     if len(l_chi2) <80:dummy += aff(0,len(l_chi2), l_chi2, -0.7, lambda i: l_chi2[i],  lambda i:(0,0,0), True, True,centring="left")
@@ -1444,7 +1464,7 @@ else:
 
 if CoC_mode:
     save_key+="CoC" if save_key=="" else "_CoC" 
-
+save_key+="_CEA" if plot_CEA else ""
 #add to csv file
 print (aff_list("l_name",                data_irrad.l_name))
 aff_decription_s_v_cov("Corrected C/E-1",   (CMoE_val,   CMoE_cov  ))
@@ -1524,18 +1544,30 @@ if CoC_mode:
 else:
     if do_zoom and not Exp_only:
         from PIL import Image 
-        im=Image.open("irra2hpge_out/irrad2hpge"+save_key+".png")
-        width,height=im.size
-        print(im.size)
-        left=width-1.5*1548-10
-        right=width-1
-        bottom=height-1
-        top=height-2563+40
-        im2=im.crop((left,top,right,bottom))
-        im2.save("irra2hpge_out/irrad2hpge"+save_key+"_zoom.png")
+        Image.MAX_IMAGE_PIXELS = 902301792
+        if len(data_irrad.l_name)<21:
+            im=Image.open("irra2hpge_out/irrad2hpge"+save_key+".png")
+            width,height=im.size
+            print(im.size)
+            left=width-1.5*1548-10
+            right=width-1
+            bottom=height-1
+            top=height-2563+40
+            im2=im.crop((left,top,right,bottom))
+            im2.save("irra2hpge_out/irrad2hpge"+save_key+"_zoom.png")
+        else:
+            im=Image.open("irra2hpge_out/irrad2hpge"+save_key+".png")
+            width,height=im.size
+            print(im.size)
+            left=width-1.5*1548+100
+            right=width-1
+            bottom=height-1
+            top=height-2563+40
+            im2=im.crop((left,top,right,bottom))
+            im2.save("irra2hpge_out/irrad2hpge"+save_key+"_zoom.png")
     # else:
         # plt.show()
-    if not Exp_only:
+    elif not Exp_only:
         from PIL import Image 
         im=Image.open("irra2hpge_out/irrad2hpge"+save_key+".png")
         width,height=im.size

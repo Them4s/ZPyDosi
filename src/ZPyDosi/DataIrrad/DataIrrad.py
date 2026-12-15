@@ -40,7 +40,8 @@ class DataIrrad:
             keff_only=False,
             load_Factor=False,
             load_ratio=False,
-            unique_only=False       #For activity plotting
+            unique_only=False,       #For activity plotting
+            load_CEA=False
             ):                   #To load only the keff values not the dosimeters, used for analysis of critical experiments
         """
         Initialize the DataIrrad object containing all informations 
@@ -120,6 +121,9 @@ class DataIrrad:
         self.l_factor        = []
         self.l_counts_v        = []
         self.l_counts_s        = []
+        if load_CEA:
+            self.l_cea_v        = []
+            self.l_cea_s        = []
         self.l_deadtime        = []
         self.l_pos_name        = []
         self.l_pos_rel_barre    = []
@@ -198,6 +202,9 @@ class DataIrrad:
                 self.l_factor        += [1]*len(list(data_csv.get_list(case_csv, "dosimeters","Factor"        , float)))
             self.l_counts_v        += list(data_csv.get_list(case_csv, "dosimeters","counts"        , float))
             self.l_counts_s        += list(data_csv.get_list(case_csv, "dosimeters","counts_sig"        , float))
+            if load_CEA:
+                self.l_cea_v        += list(data_csv.get_list(case_csv, "dosimeters","CEA_val"        , float))
+                self.l_cea_s        += list(data_csv.get_list(case_csv, "dosimeters","CEA_Sig"        , float))
             #print(self.l_counts_v)
             #print(self.l_counts_s)
             #exit()
@@ -235,7 +242,7 @@ class DataIrrad:
             
             self.l_sss_path        += [data_csv.get(case_csv, "sss_path")] *int(max([1,nb_new_dosi]))
             if len(data_csv.get(case_csv, "sss_path").split("/"))>6:
-                self.l_NDlib       += [data_csv.get(case_csv, "sss_path").split("/")[5]] *int(max([1,nb_new_dosi]))
+                self.l_NDlib       += [data_csv.get(case_csv, "sss_path").split("/")[8]] *int(max([1,nb_new_dosi]))
             else:
                 self.l_NDlib       += [" "] *int(max([1,nb_new_dosi]))
             # print(self.l_NDlib)
@@ -257,8 +264,8 @@ class DataIrrad:
             
             self.l_mat        = lmap(lambda name: name.split("-")[0], self.l_name)
             if load_ratio:
-                # self.d_ratio=load_dict_from_file(filename="Ratio/8d88ffabf2b0a63016e3c408c2cc58c8")  #PETALE all ratios
-                self.d_ratio=load_dict_from_file(filename="Ratio/"+self.get_key_for_ratio())       
+                self.d_ratio=load_dict_from_file(filename="Ratio/8d88ffabf2b0a63016e3c408c2cc58c8")  #PETALE all ratios
+                # self.d_ratio=load_dict_from_file(filename="Ratio/"+self.get_key_for_ratio())       
                 ratio_key= self.d_ratio.keys()
                 for (name_dosi, name,pos, iso, mt) in zip(l_name_tmp, l_hpge_id_tmp,l_hpge_pos_tmp, l_iso_tmp, l_mt_tmp):    # get the calibration
                     def get_data(name, pos, key):
