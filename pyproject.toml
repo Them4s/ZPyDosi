@@ -25,6 +25,9 @@ dependencies = [
 license = "MIT"
 license-files = ["LICEN[CS]E*"]
 
+[project.scripts]
+zpydosi-gui = "ZPyDosi.gui:main"
+
 [project.urls]
 Homepage = "https://gitlab.epfl.ch/zero-power-dosimetry/zpydosi"
 Issues = "https://gitlab.epfl.ch/zero-power-dosimetry/zpydosi/issues"

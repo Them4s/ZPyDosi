@@ -10,7 +10,8 @@ By the end you will know:
 2. what each file in `tests/` is for;
 3. how to run the test suite, and what it actually checks;
 4. how to replay each tested script by hand, in order, and read its outputs;
-5. how to adapt the same workflow to your own experiment.
+5. how to adapt the same workflow to your own experiment;
+6. how to do the same from the graphical interface (section 9).
 
 ---
 
@@ -217,7 +218,7 @@ From the repository root:
 pytest -q
 ```
 
-Expected result: `4 passed` in about 1.5 minutes.
+Expected result: `14 passed` in about 1.5 minutes (`13 passed, 1 skipped` when tkinter or a display is missing: the GUI window test is then skipped).
 
 Each test copies `tests/test_data/` into a fresh temporary folder (pytest's
 `tmp_path`), runs the scripts there with `subprocess`, and checks that **each
@@ -228,6 +229,7 @@ script exits with return code 0**.
 | `test_import.py` | – | The package imports |
 | `test_spectro.py` | `test_my_script`: `check10` → `spectrum_counter11` → `spectrum_nrj2` → `spectrum_plot4`<br>`test_efficiency_calibration`: `spectrum_counter11` (Eu-152 source) → `check_cascade1` → `spectrum_calib2` → `check_cascade1` | Spectrum analysis: consistency check, peak counting, energy calibration, peak windows; efficiency calibration (sections A3b–A5) |
 | `test_CoE.py` | `ratioeff5` → `nducup14_WIP` → `nducup_nuis4` → `irrad2hpge_21_WIP` | Efficiency transfer, nuclear-data uncertainty propagation, final C/E with covariance |
+| `test_gui.py` | `spectrum_nrj2` (through the GUI runner) | The graphical interface: sheet editing read back with `CsvSeeker`, command building, output parsing, and a window smoke test (skipped without tkinter or a display) |
 
 Useful options:
 
@@ -706,7 +708,60 @@ strongly the dosimeters are correlated through the shared efficiency and nuclear
 
 ---
 
-## 9. Troubleshooting
+## 9. The graphical interface (`zpydosi-gui`)
+
+For simple cases, walkthroughs A and B can be run from a window instead of the terminal.
+The GUI edits the sheets through forms and runs the same scripts with the same arguments.
+Each step's command is shown in the log, so you can still copy it to a terminal.
+
+### 9.1 Starting it
+
+```bash
+pip install -e .                 # installs the zpydosi-gui command
+zpydosi-gui                      # or: zpydosi-gui /path/to/workspace, or: python -m ZPyDosi.gui
+```
+
+Tkinter ships with Python on Windows and macOS. On Debian/Ubuntu (WSL included), install it once with
+`sudo apt install python3-tk`. That package also lets matplotlib open the interactive windows used by A2.
+
+### 9.2 Tabs
+
+| Tab | What you do there |
+|---|---|
+| **Project** | Choose the **workspace**: the folder the scripts run in, where their outputs go, and where the relative paths of the sheets start. Choose the four sheets: experiment (`csv_data`), dosimeters (`csv_dosi`), dosimeter template (`input_exemple.xlsx`) and calibration sheet (`meas_hpge_calib.xlsx`). Pick the case(s) to analyse. **Load the demo data into the workspace** copies `tests/test_data/` and the four test sheets into the workspace. |
+| **Experiment sheets** | Forms for one case of the experiment sheet (dates, paths, small tables), its `dosimeters` table, the global settings (`hpge`, `Gamma_spec_path`, `monitors`, …) and the dosimeter sheet. **New case from this one…** duplicates a case. |
+| **Calibration sheet** | The calibration sheet, in four sub-tabs. **Source measurements**: the cases counted by A3 (spectrum, background, `labo_ref`, energy calibration); each case is checked as the counter will read it (source name taken from the file name, certified or not, material, integration-windows file) and marked ✔, ⚠ or ✖. **Efficiency fits**: the cases of A5 (fit order, `sigma_cut`, `check_cascade`, measurement cases used). **Sources**: `source_description` (certified activities). **Materials and nuclear data**: the data folder, `tab_mat2peak` and `tab_mat2iso`, with **Add material…**. New, duplicate, rename and delete work on both kinds of case. Edits go into the working copy only when you click **Save**. |
+| **A · Spectrometry** | Steps A1–A6, one page each: inputs, **Run**, and the parsed results (fit coefficients, count tables, dropped lines, check table with differences above 0.5 % highlighted). Buttons write the results back where the next step needs them: A1 writes `a`, `b` into the template or the calibration sheet; A5 writes `calib.txt` into the `hpge` row; A6 copies the recounted values into the `dosimeters` table. |
+| **B · Counts → C/E** | Steps B1–B4 with their options. **Run all steps in order** chains them. B4 shows the C/E-1 table and opens the figures. |
+
+The output panel at the bottom shows the script output as it runs. **Stop** kills the running script.
+
+### 9.3 Working copies
+
+The GUI **never modifies the sheets you choose**. It copies each one into `<workspace>/sheets/` and edits
+only that copy; **Reset copy from original** in the Project tab replaces the copy with a fresh one. Two consequences:
+
+- the copies keep the **values** of formulas, not the formulas themselves (openpyxl cannot recompute them);
+- to keep your edits, use the files in `<workspace>/sheets/`, or copy them over the originals yourself.
+
+The workspace settings are saved in `<workspace>/zpydosi_project.json`, and the last workspace in
+`~/.zpydosi_gui.json`.
+
+### 9.4 Replaying the walkthroughs with the GUI
+
+1. In **Project**, choose an empty workspace folder, then click **Load the demo data into the workspace**.
+2. **A · Spectrometry**: run A1, then A3 (dosimeter spectrum): you get the numbers of sections A1 and A3a.
+   For the efficiency calibration, run A3 on the calibration sources (tick **Run all sources** to count every
+   measurement case of the calibration sheet; in the demo only `Eu152_Fu` has its spectrum, the others are
+   skipped), then A4, A5 (every counted source is ticked and fitted together; untick the ones to leave out) and A4 again
+   with **Use the last fit**. A6 gives the check10 table, where `In-Pni-7-i` is highlighted.
+3. **B · Counts → C/E**: **Run all steps in order**. B4 shows the C/E-1 values of section 7.
+
+A2 opens matplotlib windows: it needs a display and python3-tk.
+
+---
+
+## 10. Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
@@ -724,7 +779,7 @@ strongly the dosimeters are correlated through the shared efficiency and nuclear
 
 ---
 
-## 10. Reference: the other scripts
+## 11. Reference: the other scripts
 
 Not covered by the tests; same `key=value` conventions. `_WIP` = work in progress.
 

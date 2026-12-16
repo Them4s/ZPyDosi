@@ -1,4 +1,5 @@
 # test if the spectro script are still working
+import os
 import subprocess
 import sys
 import shutil
@@ -14,6 +15,7 @@ def run_script(tmp_path, *args):
     proc = subprocess.run(
         [sys.executable, *args],
         cwd=tmp_path,  # <-- working directory is temp folder
+        env={**os.environ, "MPLBACKEND": "Agg"},  # no plot window (plt.show() would wait for it)
         capture_output=True,
         text=True,
     )
