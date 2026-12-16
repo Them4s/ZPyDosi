@@ -53,6 +53,18 @@ def workdir(tmp_path_factory):
     return wd
 
 
+def serpent_detector_count():
+    """Number of dosimeters ('idet' lines of 'set mat_matrix_rr') in the reference Serpent input."""
+    lines = (TEST_DATA / "sim_res" / "input").read_text(errors="replace").splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.strip().startswith("set mat_matrix_rr"))
+    n = 0
+    for ln in lines[start + 1:]:
+        if not ln.split() or ln.split()[0] != "idet":
+            break
+        n += 1
+    return n
+
+
 # ------------------------------------------------------------------ pasting
 def test_parse_pasted_numbers():
     rows, skipped = parse_table_text("E\tphi\n1,5\t2,0E-3\n2,5\t3\n")          # spreadsheet, decimal comma
@@ -75,8 +87,9 @@ def test_parse_pasted_numbers():
 def test_sheet_round_trip_and_checks(workdir):
     d = read_sim_sheet(workdir / SHEET)
     assert float(d.info["power_per_source_neutron"]) == pytest.approx(1.3246e-11)
-    assert len(d.rates) == 14 and d.rates[0][:3] == ["In-Pni-10-i", "491150", "11004"]
-    assert len(d.spectra_grid) == 4097 and len(d.spectra) == 14
+    n_det = serpent_detector_count()
+    assert len(d.rates) == n_det and d.rates[0][:3] == ["In-Pni-10-i", "491150", "11004"]
+    assert len(d.spectra_grid) == 4097 and len(d.spectra) == n_det
     assert list(d.samples) == POSITIONS and d.samples["C"].values.shape == (32, 256)
     v, s, grid = samples_for_positions([(workdir / SHEET, ["C", "P1_1"])])
     assert v.shape == (32, 512) and len(grid) == 257

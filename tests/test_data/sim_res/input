@@ -44,9 +44,7 @@ set mat_matrix_rr
    idet  mat_dosi_In-Pni-8-i 491150    11004     
    idet  mat_dosi_In-Pni-9-i 491150    11004     
    idet  mat_dosi_Au-Pni-in-rc-i 791970    102       
-   idet  mat_dosi_Au-Pni-in-rp-i 791970    102       
-   idet  mat_dosi_Ni-Pni-in-rc-i 280580    103       
-   idet  mat_dosi_Ni-Pni-in-rp-i 280580    103 
+   idet  mat_dosi_Au-Pni-in-rp-i 791970    102  
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
