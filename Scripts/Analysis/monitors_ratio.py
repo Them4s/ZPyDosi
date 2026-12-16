@@ -2,6 +2,7 @@
 # cd $petale_analysis/irrad/petale
 # py $petale_analysis/python/irrad/monitors_ratio.py
 
+import sys
 import os
 import numpy as np
 import matplotlib.pyplot as plt
@@ -84,7 +85,7 @@ for (root,dirs,files) in os.walk("power_history/", topdown=True):
         if ( "v2" not in tka[1]) or ( "v2" not in tka[3]) : #Check
             print("error with file and monitors")
             print(tka[1],tka[3])
-            exit()
+            sys.exit(1)
         f1   = f1_1 + f1_2 
         f2   = f2_1 + f2_2 
         date_i=datetime.datetime(*map(lambda j : int(j),tka[0].split("_")[0:6]))
@@ -97,7 +98,7 @@ for (root,dirs,files) in os.walk("power_history/", topdown=True):
     else :
         print("Error  with the number of file")
         print(tka)
-        exit()
+        sys.exit(1)
     if num_file!=0:
         f1=np.array(lmap(lambda s : float(s) , f1))
         f2=np.array(lmap(lambda s : float(s) , f2))

@@ -2,6 +2,7 @@
 Produce automatically the petale geometry with the dosimeters
 '''
 
+import sys
 from ZPyDosi.Common.utils_general import lmap
 from ZPyDosi.Common.GetParam import get_param_vari
 from ZPyDosi.DataIrrad.DataIrrad import DataIrrad
@@ -796,7 +797,7 @@ def create_plate(i, pos_x, large_x):
     
     if not do_voxel : 
         print("Voxelization obliged in petale_23 and later: exit")
-        exit()
+        sys.exit(1)
         l_max_x_sheets+=[-(pos_x-sampled_e_plate/2)-(trans_x+sampled_declage_plaque_portedosi)]
         l_min_x_sheets+=[-(pos_x+sampled_e_plate/2)-(trans_x+sampled_declage_plaque_portedosi)]
     

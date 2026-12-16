@@ -1,3 +1,4 @@
+import sys
 from random import gauss
 # from ..Analysis.cnf import read_cnf_file
 import datetime as dtime
@@ -32,6 +33,11 @@ bkg_peak= get_param_vari("bkg_peak", bool, "True") #Now on False for new substra
 plot_only_bkg=get_param_vari("plot_only_bkg", bool, "False") #boolean to subtract or not the bkg
 Triche=get_param_vari("Triche", bool, "False") # never used: boolean  use of Zm bkg instead of Ho as they are almost identical and in the same place
 print_true_bkg_stat=get_param_vari("print_true_bkg_stat", bool, "False") #boolean  PETALE: use of Zm bkg instead of Ho
+seed = get_param_vari("seed", int, "-1")  # >= 0: reproducible sampling of the source data (activity, decay, intensities)
+if seed >= 0:
+    import random
+    random.seed(seed)
+    np.random.seed(seed)
 print("#"*50)
 if bkg_peak and bkg_sub:
     bkg_sub=False
@@ -43,6 +49,7 @@ linearity_warning = []
 
 
 input_csv = CsvSeeker(path_csv)
+os.makedirs("spectrum_count_out", exist_ok=True)     # outputs (counts, efficiencies, figures)
 
 is_peak=False
 BKG_WARNING=False
@@ -112,7 +119,7 @@ elif l_param_nrj_calib[0] == "a*x**2+b*x+c":
             return fct_pos2nrj_uni(x)
 else:
     print("energy calibration format error, please use a*x+b or a*x**2+b*x+c")
-    exit()
+    sys.exit(1)
 
 
 
@@ -147,7 +154,7 @@ print(src_descr)
 l_key_truc = input_csv.get_list(gene_key, "tab_mat2peak", mat_src, str)
 if l_key_truc is None:
     print("Error - no <"+mat_src+"> in tab_mat2peak")
-    exit()
+    sys.exit(1)
 print(l_key_truc)
 path_nrj_param = path_generic_data+"/spectrum_plot_out_"+l_key_truc[0]+"_"+labo_ref
 print(aff_s_v("path_nrj_param",path_nrj_param))
@@ -157,7 +164,7 @@ try:
     lines_nrj_param        = list(filter(lambda s:s[0]!="#", open(path_nrj_param).readlines()[1:]))
 except:
     print("ERROR - pb with",path_nrj_param,"have you run the spectrum_plot3.py script to get the peak integration zone?")
-    exit()
+    sys.exit(1)
 n_col = 4 if len(lines_nrj_param)<12 else 5
 
 

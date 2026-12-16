@@ -1,3 +1,4 @@
+import sys
 from ZPyDosi.Common.ExcelSheet import ExcelSheet
 import datetime
 
@@ -77,13 +78,13 @@ if True:
 
 			if l_arg[1].split("-")[0] != input.get(i,1).split("-")[0] or l_arg[1].split("-")[-1] != input.get(i,1).split("-")[-1]:
 				print(i-i0, l_arg[1] , input.get(i,1), "name")
-				exit()
+				sys.exit(1)
 			if l_arg[5] != input.get(i,5):
 				print(i-i0, l_arg[1] , input.get(i,1), "pos_barre")
-				exit()
+				sys.exit(1)
 			if l_arg[6] != input.get(i,6):
 				print(i-i0, l_arg[1] , input.get(i,1), "pos [cm]")
-				exit()
+				sys.exit(1)
 			if startswith is None or input.get(i,1).startswith(startswith):
 				change, old = False, list(map(lambda j: input.get(i,j), range(19)))
 				new_date = to_date(l_arg[8]) + diff_d

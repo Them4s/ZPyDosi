@@ -1,3 +1,4 @@
+import sys
 from ZPyDosi.Common.utils_general import lmap, tex, get_c
 from ZPyDosi.Common.GetParam import get_param_vari
 from ZPyDosi.DataIrrad.DataIrrad import DataIrrad
@@ -38,14 +39,14 @@ class Measure:
         #dwell = 1
         if corrected_tka and not data_irrad:
             print("Error : \"data_irrad\" variable of \"DataIrrad\" class must be defined in script in order to apply dead time correction. \n Script aborted") 
-            exit()
+            sys.exit(1)
         l_v = []
         t_prev, l_v_prev = None, None
         for path in l_path.split("//"):
         
             if path.endswith(".CNF"):
                 print("ERROR - CNF file instead of TKA input file :",path)
-                exit()
+                sys.exit(1)
                 
             ye,mo,da,ho,mi,se,voie,dw = path.split("/")[-1].split("_")[:8]
             t =  datetime.datetime(*map(lambda s: int(s), [ye,mo,da,ho,mi,se]))

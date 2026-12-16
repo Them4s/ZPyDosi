@@ -1,3 +1,4 @@
+import sys
 from ..Common.utils_general import lmap
 from ..Prints.PrintnSave import aff
 
@@ -44,7 +45,7 @@ class TabPrinter:
         """
         if key not in self.d_key2data:
             print("Error - TabPrinter - add - key not found:",key," not in "+" ".join(self.d_key2data.keys()))
-            exit()
+            sys.exit(1)
         for other_key in self.d_key2data.keys():
             if len(self.d_key2data[key]) > len(self.d_key2data[other_key]):
                 self.d_key2data[other_key] += [""]

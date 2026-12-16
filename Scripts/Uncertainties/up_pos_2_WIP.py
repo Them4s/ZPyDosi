@@ -1,3 +1,4 @@
+import sys
 import gc
 import psutil # type: ignore
 # from sklearn.covariance import MinCovDet
@@ -60,7 +61,7 @@ def icovar_jkk_MCD(l_l_v, l_w=None, do_cor=False, do_jackknife=False, fast_jackk
     err = 1e-50
     if l_w:
         print("l_w not implemented in icovar_jkk_w_nan yet, exit")
-        exit()
+        sys.exit(1)
     l_l_v = np.array(l_l_v)
     cov = MinCovDet(support_fraction=1).fit(l_l_v).covariance_
     moy = np.nanmean(l_l_v,axis=0)
@@ -94,7 +95,7 @@ def icovar_jkk_MCD(l_l_v, l_w=None, do_cor=False, do_jackknife=False, fast_jackk
                 return icovar_jkk_MCD(l_l_v[np.arange(len(l_l_v))!=idx])
             else:
                 print("fast_jkk not allowed")
-                exit()
+                sys.exit(1)
             
                 tmp_cov = loc_cov*1.
                 if not fast:
@@ -134,7 +135,7 @@ def icovar_jkk_MCD(l_l_v, l_w=None, do_cor=False, do_jackknife=False, fast_jackk
         if blabla: print("cov calculation in",t1-t0,"s and cor in",t2-t1,"s and jkk in",t3-t2,"s")
         return cov, cor, jackknife_cov_var**0.5, jackknife_cor_var**0.5
     print("icovar_jkk_w_nan - error")
-    exit()
+    sys.exit(1)
 '''
 
 

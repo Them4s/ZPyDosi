@@ -16,11 +16,21 @@ same rules, so the GUI can edit any sheet laid out like the test sheets:
 The scripts read the sheets with ``openpyxl`` and ``data_only=True`` (cached
 values of formulas), so the sheets are loaded and saved the same way: a formula
 is replaced by its value in the saved copy. The GUI only ever saves copies.
+
+Every change saved to a working copy (cell edits, inserted and deleted rows) is
+also recorded in a journal next to it (``<copy>.edits.json``). ``writeback``
+replays that journal on the original workbook, so the edits can be copied back
+without losing the original formulas.
 """
 from __future__ import annotations
 
+import collections
+import difflib
+import hashlib
+import json
 import re
 import shutil
+from datetime import datetime
 from pathlib import Path
 
 import openpyxl
@@ -77,6 +87,7 @@ class Sheet:
     def __init__(self, path):
         self.path = Path(path)
         self.workbook = openpyxl.load_workbook(self.path, data_only=True)
+        self._ops: list[list] = []            # edits not saved yet (see record_edits)
         self.ws = self.workbook.worksheets[0]
 
     # -------------------------------------------------------------- raw cells
@@ -94,7 +105,25 @@ class Sheet:
     def set(self, row: int, col: int, value) -> None:
         if isinstance(value, str):
             value = text_to_cell(value)
-        self.ws.cell(row + 1, col + 1).value = value
+        elif hasattr(value, "item"):          # numpy scalar
+            value = value.item()
+        cell = self.ws.cell(row + 1, col + 1)
+        if cell_to_text(cell.value).strip() == cell_to_text(value).strip():
+            return                            # unchanged: keep the original value (and its type)
+        cell.value = value
+        self._ops.append(["set", row, col, value])
+
+    def _insert_rows(self, row: int, n: int) -> None:
+        """Insert n empty rows before row (0-based)."""
+        if n > 0:
+            self.ws.insert_rows(row + 1, n)
+            self._ops.append(["insert", row, n])
+
+    def _delete_rows(self, row: int, n: int) -> None:
+        """Delete n rows starting at row (0-based)."""
+        if n > 0:
+            self.ws.delete_rows(row + 1, n)
+            self._ops.append(["delete", row, n])
 
     def row_values(self, row: int) -> list[str]:
         vals = [self.get(row, c) for c in range(self.ncols)]
@@ -102,9 +131,16 @@ class Sheet:
             vals.pop()
         return vals
 
-    def save(self, path=None) -> Path:
+    def save(self, path=None, journal: bool = True) -> Path:
+        """Save; the edits go to the journal of a working copy unless ``journal`` is False
+        (GUI plumbing that must not be copied back to the original, e.g. a path to the workspace)."""
         path = Path(path) if path else self.path
+        if not journal and any(op[0] != "set" for op in self._ops):
+            raise ValueError("rows inserted or deleted: these edits must be journaled")
         self.workbook.save(path)
+        if journal and path == self.path and self._ops:
+            record_edits(path, self._ops)
+        self._ops = []
         self.path = path
         return path
 
@@ -159,12 +195,7 @@ class Sheet:
         if h is None:
             raise KeyError(f"table '{key}' not found in {self.path.name}")
         old = self.keyed_table_rows(h)
-        self._resize(h + 1, len(old), len(table.rows))
-        for i, vals in enumerate(table.rows):
-            r = h + 1 + i
-            self.set(r, 0, None)
-            for c, v in enumerate(vals):
-                self.set(r, c + 1, v)
+        self._write_rows(old, table.rows, first_col=1, end=h + 1 + len(old))
 
     # ------------------------------------------------------------ name table
     def read_name_table(self) -> Table | None:
@@ -184,22 +215,57 @@ class Sheet:
         return Table(header, rows)
 
     def write_name_table(self, table: Table) -> None:
-        """Replace every row below the 'name' header (to the end of the sheet) by the table rows."""
+        """Write the table rows over the data rows below the 'name' header, in place.
+
+        Rows are matched in order; extra rows are appended at the end of the sheet,
+        surplus rows are deleted. Unchanged cells (and their formulas) are kept.
+        """
         h = self.find_row("name")
         if h is None:
             raise KeyError(f"'name' table not found in {self.path.name}")
-        if self.nrows > h + 1:
-            self.ws.delete_rows(h + 2, self.nrows - h - 1)
-        for i, vals in enumerate(table.rows):
-            for c, v in enumerate(vals):
-                self.set(h + 1 + i, c, v)
+        old = [r for r in range(h + 1, self.nrows) if self.first_col(r) != ""]
+        self._write_rows(old, table.rows, first_col=0, end=(old[-1] + 1) if old else h + 1)
 
     # --------------------------------------------------------------- helpers
-    def _resize(self, first: int, old_n: int, new_n: int) -> None:
-        if new_n > old_n:
-            self.ws.insert_rows(first + old_n + 1, new_n - old_n)
-        elif new_n < old_n:
-            self.ws.delete_rows(first + new_n + 1, old_n - new_n)
+    def _write_rows(self, positions: list[int], rows: list[list], first_col: int, end: int) -> None:
+        """Write table rows over the data rows at ``positions``, changing as little as possible.
+
+        Old and new rows are compared like lines of text: unchanged rows are not
+        touched, a new row is an inserted sheet row, a removed row a deleted sheet
+        row, an edited row changes only its edited cells. Formulas of the original
+        sheet then follow their rows when the edits are copied back (writeback).
+        ``end``: where rows are added after the last data row.
+        """
+        width = max([len(r) for r in rows] + [0])
+
+        def key(vals):
+            vals = [cell_to_text(v).strip() if not isinstance(v, str) else v.strip() for v in vals]
+            return tuple(vals + [""] * (width - len(vals)))
+
+        old = [key([self.get(r, c) for c in range(first_col, first_col + width)]) for r in positions]
+        new = [key(r) for r in rows]
+
+        def write(r, vals):
+            if first_col == 1:
+                self.set(r, 0, None)
+            for c, v in enumerate(vals):
+                self.set(r, first_col + c, v)
+
+        ops = difflib.SequenceMatcher(a=old, b=new, autojunk=False).get_opcodes()
+        for tag, i1, i2, j1, j2 in reversed(ops):           # from the bottom: positions above stay valid
+            if tag == "equal":
+                continue
+            common = min(i2 - i1, j2 - j1)
+            for k in range(common):
+                write(positions[i1 + k], rows[j1 + k])
+            if j2 - j1 > common:                              # rows to add, before old row i2
+                at = positions[i2] if i2 < len(positions) else (positions[-1] + 1 if positions else end)
+                self._insert_rows(at, j2 - j1 - common)
+                for k in range(j2 - j1 - common):
+                    write(at + k, rows[j1 + common + k])
+            for k in reversed(range(i1 + common, i2)):        # rows to remove
+                self._delete_rows(positions[k], 1)
+
 
 
 # ============================================================ experiment sheet
@@ -404,12 +470,13 @@ class CalibSheet(Sheet):
         if h is None:
             raise KeyError(f"table '{name}' not found in {self.path.name}")
         width = max([len(self.row_values(r)) for r in [h] + self.keyed_table_rows(h)] + [1])
-        for r in [h] + self.keyed_table_rows(h):      # clear the old cells (the table may get narrower)
-            for c in range(1, width):
-                self.set(r, c, None)
+        new_width = len(table.header) + 1
         for c, title in enumerate(table.header):
             self.set(h, c + 1, title)
         self.write_keyed_table(name, table, start)
+        for r in [h] + self.keyed_table_rows(h):      # the table may have become narrower
+            for c in range(new_width, width):
+                self.set(r, c, None)
 
     def sources(self) -> list[str]:
         """Source names of the ``source_description`` table (certified activities)."""
@@ -546,9 +613,29 @@ class CalibSheet(Sheet):
     def delete_case(self, case: str) -> None:
         """Remove the rows of a measurement or efficiency case (comment rows above it are kept)."""
         start, end = self._case_row(case), self._case_end(case)
-        self.ws.delete_rows(start + 1, end - start + 1)
+        self._delete_rows(start, end - start + 1)
 
     # ---------------------------------------------------------------- checks
+    def duplicates(self) -> list[str]:
+        """Repeated names the scripts would silently ignore (they read the first one) or count twice."""
+        out = []
+        for name, n in collections.Counter(self.counting_cases() + self.efficiency_cases()).items():
+            if n > 1:
+                out.append(f"case '{name}' is defined {n} times: the scripts use the first one")
+        for name, n in collections.Counter(s for s in self.sources() if s).items():
+            if n > 1:
+                out.append(f"source '{name}' is listed {n} times in source_description: the scripts use the first one")
+        for table in ("tab_mat2peak", "tab_mat2iso"):
+            t = self.generic_table(table)
+            for name, n in collections.Counter(h for h in (t.header if t else []) if h).items():
+                if n > 1:
+                    out.append(f"material '{name}' is a column {n} times in {table}: the scripts use the first one")
+        for case in self.efficiency_cases():
+            for name, n in collections.Counter(self.efficiency_case(case)["sources"]).items():
+                if n > 1:
+                    out.append(f"'{name}' is listed {n} times in the efficiency fit '{case}': its points count {n} times")
+        return out
+
     @staticmethod
     def source_name(path_data: str) -> str:
         """Source name the counter derives from the spectrum name (fields after date, time, detector, position)."""
@@ -613,7 +700,11 @@ def write_efficiency_case_csv(path, case: str, sources: list[str], fit_order: in
 
 
 def make_working_copy(original, folder, overwrite: bool = False) -> Path:
-    """Copy a sheet into the workspace ``sheets/`` folder (originals are never edited)."""
+    """Copy a sheet into the workspace ``sheets/`` folder (originals are never edited).
+
+    A new copy starts an empty edit journal. A copy made before the journals
+    existed gets one marked incomplete: its earlier edits cannot be copied back.
+    """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     dest = folder / Path(original).name
@@ -621,4 +712,51 @@ def make_working_copy(original, folder, overwrite: bool = False) -> Path:
         return dest
     if overwrite or not dest.exists():
         shutil.copyfile(original, dest)
+        start_journal(dest, original, complete=True)
+    elif read_journal(dest) is None:
+        start_journal(dest, original, complete=False)
     return dest
+
+
+# ===================================================================== journal
+JOURNAL_SUFFIX = ".edits.json"
+
+
+def journal_path(copy) -> Path:
+    copy = Path(copy)
+    return copy.with_name(copy.name + JOURNAL_SUFFIX)
+
+
+def file_sha256(path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def start_journal(copy, original, complete: bool = True) -> None:
+    data = {"original": str(Path(original).resolve()), "original_sha256": file_sha256(original),
+            "created": datetime.now().isoformat(timespec="seconds"), "complete": complete,
+            "ops": [], "history": []}
+    journal_path(copy).write_text(json.dumps(data, indent=1))
+
+
+def read_journal(copy) -> dict | None:
+    try:
+        return json.loads(journal_path(copy).read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def write_journal(copy, data: dict) -> None:
+    journal_path(copy).write_text(json.dumps(data, indent=1))
+
+
+def record_edits(copy, ops: list) -> None:
+    """Append saved edits to the journal of a working copy (no journal: not a working copy, nothing to do)."""
+    data = read_journal(copy)
+    if data is None:
+        return
+    data["ops"].extend(ops)
+    write_journal(copy, data)

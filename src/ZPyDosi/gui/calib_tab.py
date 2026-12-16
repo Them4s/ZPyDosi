@@ -79,6 +79,8 @@ class CalibTab(ttk.Frame):
         ttk.Button(top, text="Open file", command=lambda: self.p.calib and open_path(self.p.calib)).pack(side="right")
         ttk.Button(top, text="Reload", command=self.reload).pack(side="right", padx=4)
         ttk.Button(top, text="Save", style="Run.TButton", command=self.save).pack(side="right")
+        self.dup_label = ttk.Label(self, text="", foreground=COLOR["warn"], justify="left")
+        self.dup_label.pack(anchor="w", padx=4)
         wrap_label(self, "Edits are made in the working copy of the calibration sheet (Project tab), never in the "
                          "original. Paths are relative to the workspace. Nothing is written to the file until you "
                          "click Save.", foreground=GREY).pack(anchor="w", **PAD)
@@ -99,6 +101,11 @@ class CalibTab(ttk.Frame):
             return
         self.dirty = True
         self.dirty_label.configure(text="● unsaved changes")
+        self._show_duplicates()
+
+    def _show_duplicates(self):
+        dups = self.cal.duplicates() if self.cal else []
+        self.dup_label.configure(text="\n".join("⚠ " + d for d in dups))
 
     def _resolve(self, path: str) -> Path:
         return self.p.resolve(path)
@@ -568,6 +575,7 @@ class CalibTab(ttk.Frame):
         self._fill_eff(keep_e)
         if self.cal:
             self._list_data_files()
+        self._show_duplicates()
         self.dirty = False
         self.dirty_label.configure(text="")
 

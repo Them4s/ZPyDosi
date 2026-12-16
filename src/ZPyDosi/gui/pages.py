@@ -14,6 +14,15 @@ from .workspace import ensure_data_spectrometry, list_count_outputs, open_path
 SPECTRA = [("Spectra", "*.TKA *.tka"), ("All files", "*")]
 
 
+def seed_value(entry) -> int | None:
+    """A seed field: an integer >= 0 makes the Monte-Carlo sampling reproducible; empty means random."""
+    text = entry.get()
+    try:
+        return int(text) if text and int(text) >= 0 else None
+    except ValueError:
+        return None
+
+
 def detector_from_name(path: str) -> str:
     """Detector id in a spectrum name 'YYYY_MM_DD_hh_mm_ss_<detector>_<position>_<name>.TKA'."""
     parts = Path(path).name.split("_")
@@ -335,6 +344,8 @@ class A3Count(StepPage):
         self.show = self.bool_var(self.common, "Show the fit window (interactive)")
         self.dtc = self.bool_var(self.common, "Dead-time correction (dead_time_corr)", True)
         self.bkg = self.bool_var(self.common, "Subtract the background spectrum (bkg_sub)")
+        self.seed = LabeledEntry(self.common, "Random seed (empty: random)", "")
+        self.seed.pack(anchor="w", **PAD)
         self._mode()
 
     def _mode(self):
@@ -384,7 +395,7 @@ class A3Count(StepPage):
 
     def _common_options(self) -> dict:
         return dict(plot=self.plot.get() or self.show.get(), interactive=self.show.get(),
-                    dead_time_corr=self.dtc.get(), bkg_sub=self.bkg.get())
+                    dead_time_corr=self.dtc.get(), bkg_sub=self.bkg.get(), seed=seed_value(self.seed))
 
     def run(self, on_done=None) -> None:
         if self.mode.get() == "source" and self.all_sources.get():
@@ -595,6 +606,8 @@ class A5Efficiency(StepPage):
         self.cut.pack(anchor="w", **PAD)
         self.n_sample = LabeledEntry(f, "n_sample", "2048")
         self.n_sample.pack(anchor="w", **PAD)
+        self.seed = LabeledEntry(f, "Random seed (empty: random)", "")
+        self.seed.pack(anchor="w", **PAD)
         self.cascade = self.bool_var(f, "Drop the lines flagged by A4 (check_cascade)", True)
         row = ttk.Frame(f)
         row.pack(fill="x", **PAD)
@@ -682,7 +695,8 @@ class A5Efficiency(StepPage):
         return True
 
     def command(self):
-        return st.a5_efficiency(self.p.rel(self.csv_path()), self.name.get(), int(self.n_sample.get() or 2048))
+        return st.a5_efficiency(self.p.rel(self.csv_path()), self.name.get(), int(self.n_sample.get() or 2048),
+                                seed=seed_value(self.seed))
 
     def on_result(self, res):
         fit = st.parse_efficiency_fit(res.output)

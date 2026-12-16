@@ -1,3 +1,4 @@
+import sys
 from ZPyDosi.Common.utils_general import lmap, get_aff_size, tex, simple
 from ZPyDosi.Common.TabPrinter import TabPrinter
 from ZPyDosi.Common.GetParam import get_param_vari
@@ -14,6 +15,7 @@ path_csv_data  = get_param_vari("csv_data", str)
 path_csv_dosi  = get_param_vari("csv_dosi", str)
 lcase_csv  = get_param_vari("lcase", str).split("/")
 do_plot  = get_param_vari("plot", bool, "True")
+serv     = get_param_vari("serv", bool, "False")   # no plot window (the figure is still saved)
 
 print ("#"*50)
 data_irrad = DataIrrad(    path_csv_data,
@@ -122,7 +124,7 @@ for (name, iso, mt), l_i in d_name_iso_mt_2_li.items():
 
 if len(d_res)==0:
     print("no ratio...")
-    exit()
+    sys.exit(1)
 N=50000
 M_samp=[]
 RNG=np.random.default_rng()
@@ -260,7 +262,8 @@ if do_plot: # a enlever pour faire un joli plot :)
 
 
     fig.savefig("ratioeff_all.png", bbox_inches=('tight'), dpi=200)
-    plt.show()
+    if not serv:
+        plt.show()
 
 
 

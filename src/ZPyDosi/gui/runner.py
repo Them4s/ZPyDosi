@@ -12,9 +12,11 @@ import subprocess
 import sys
 import threading
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+from .runlog import write_run_log
 from .steps import Command, find_errors
 
 
@@ -24,6 +26,7 @@ class RunResult:
     output: str
     errors: list[str]
     stopped: bool = False
+    log: Path | None = None       # the run log in <workspace>/logs (None if it could not be written)
 
     @property
     def ok(self) -> bool:
@@ -52,6 +55,7 @@ class ScriptRunner:
         self.src_dir = Path(src_dir) if src_dir else None
         self._proc: subprocess.Popen | None = None
         self._stopped = False
+        self.write_logs = True
 
     @property
     def busy(self) -> bool:
@@ -70,9 +74,16 @@ class ScriptRunner:
             env=script_env(cmd.interactive, self.src_dir))
 
     def run(self, cmd: Command, workspace, on_line: Callable[[str], None] | None = None) -> RunResult:
-        """Run and wait (used by the background thread and by the tests)."""
+        """Run and wait (used by the background thread and by the tests). Writes a log in <workspace>/logs."""
         self._stopped = False
-        self._proc = self._popen(cmd, workspace)
+        started = datetime.now()
+        argv = cmd.argv(self.python, self.scripts_dir) if self.scripts_dir else []
+        try:
+            self._proc = self._popen(cmd, workspace)
+        except Exception as exc:
+            res = RunResult(-1, str(exc), [str(exc)])
+            res.log = self._log(cmd, workspace, argv, res, started)
+            raise
         lines = []
         assert self._proc.stdout is not None
         for line in self._proc.stdout:
@@ -82,7 +93,18 @@ class ScriptRunner:
         rc = self._proc.wait()
         self._proc = None
         out = "".join(lines)
-        return RunResult(rc, out, find_errors(out), self._stopped)
+        res = RunResult(rc, out, find_errors(out), self._stopped)
+        res.log = self._log(cmd, workspace, argv, res, started)
+        return res
+
+    def _log(self, cmd: Command, workspace, argv, res: RunResult, started: datetime) -> Path | None:
+        if not self.write_logs:
+            return None
+        try:
+            return write_run_log(workspace, cmd, argv, res.returncode, res.output, res.errors, res.stopped,
+                                 started, datetime.now(), self.scripts_dir)
+        except Exception:   # a log that cannot be written must not break the run
+            return None
 
     def start(self, cmd: Command, workspace, on_line: Callable[[str], None],
               on_done: Callable[[RunResult], None]) -> threading.Thread:

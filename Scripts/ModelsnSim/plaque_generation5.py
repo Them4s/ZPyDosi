@@ -2,6 +2,7 @@
 # cd "$petale_analysis"/plaque_3D
 # python3.9 ../python/sss_input/plaque_generation5.py
 
+import sys
 from ZPyDosi.Common.utils_general import lmap, get_aff_size, tex
 from ZPyDosi.Common.ExcelSheet import ExcelSheet
 from ZPyDosi.Plots.MatrixPlots import make_cmap, nice_nb, interval_joli
@@ -86,7 +87,7 @@ def do_you_job(path, l_ax):
             else:
                 print("did not find",x,y,z)
                 print(nro_pt)
-                exit()
+                sys.exit(1)
             nro_pt += 1
     print("X positions")
     print(data_X)
@@ -336,7 +337,7 @@ def do_you_job(path, l_ax):
         name_tmp=path[-8:-6]+"0"+path[-6]
     else:
         print("Error material unknown")
-        exit()
+        sys.exit(1)
     for i in range(len(X_Pos[0])): #Y-axis
         for j in range(len(X_Pos[0,0])): #Z-axis
             if (i in [0,len(X_Pos[0])-1]) or (j in [0,len(X_Pos[0,0])-1]):

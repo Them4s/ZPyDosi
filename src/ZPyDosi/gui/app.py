@@ -20,7 +20,8 @@ from .pages import PAGES_A, PAGES_B
 from .runner import ScriptRunner
 from .sheets import ExperimentSheet
 from .widgets import PAD, LogView, PathField, ScrollFrame, wrap_label
-from .workspace import Project, demo_dir, load_demo, open_path, src_dir_for
+from .workspace import Project, demo_dir, load_demo, open_path, repo_root, src_dir_for
+from .writeback import copy_back, pending_edits
 
 STATUS_ICON = {"running": "⏳", "ok": "✔", "warning": "⚠", "failed": "✘", "": ""}
 
@@ -79,6 +80,7 @@ class ProjectTab(ScrollFrame):
             ttk.Label(sub, text=hint, foreground="#666", width=60).pack(side="left", padx=(170, 0))
             ttk.Button(sub, text="Open copy", command=lambda k=kind: self.open_copy(k)).pack(side="right")
             ttk.Button(sub, text="Reset copy from original", command=lambda k=kind: self.reset(k)).pack(side="right", padx=4)
+            ttk.Button(sub, text="Copy edits to original…", command=lambda k=kind: self.copy_back(k)).pack(side="right")
             lab = ttk.Label(fr, text="", foreground="#1f4e9c")
             lab.pack(anchor="w", padx=(174, 0))
             self.sheet_fields[kind], self.copy_labels[kind] = pf, lab
@@ -101,9 +103,18 @@ class ProjectTab(ScrollFrame):
         self.python.set(p.python)
         for kind, _label, _hint in self.SHEETS:
             self.sheet_fields[kind].set(getattr(p, kind + "_original"))
-            copy = getattr(p, kind)
-            self.copy_labels[kind].configure(text=f"working copy: {p.rel(copy)}" if copy else "no working copy yet")
+        self.refresh_copy_labels()
         self.load_cases()
+
+    def refresh_copy_labels(self):
+        p = self.app.project
+        for kind, _label, _hint in self.SHEETS:
+            copy = getattr(p, kind)
+            text = "no working copy yet"
+            if copy:
+                n = pending_edits(copy)["n_edits"] if Path(copy).is_file() else 0
+                text = f"working copy: {p.rel(copy)}" + (f"   ·   {n} saved edit(s) not in the original" if n else "")
+            self.copy_labels[kind].configure(text=text)
 
     def load_cases(self):
         p = self.app.project
@@ -159,6 +170,48 @@ class ProjectTab(ScrollFrame):
                                "Your edits in the copy are lost.", parent=self):
             p.reset_sheet(kind)
             self.app.project_changed()
+
+    def copy_back(self, kind):
+        """Replay the edits saved in the working copy on the original sheet (formulas kept, backup first)."""
+        p = self.app.project
+        copy = getattr(p, kind)
+        if not copy:
+            return
+        tab = self.app.calib_tab if kind == "calib" else self.app.experiment_tab
+        if kind in ("experiment", "dosi", "calib") and not tab.maybe_save():
+            return
+        info = pending_edits(copy)
+        if not info["n_edits"]:
+            messagebox.showinfo("Copy edits to original", "No saved edits to copy: the original already has them.",
+                                parent=self)
+            return
+        original = info["original"]
+        problems = list(info["problems"])
+        if any("open in Excel" in s for s in problems):
+            messagebox.showerror("Copy edits to original", "\n".join(problems), parent=self)
+            return
+        root = repo_root()
+        if root and (root / "tests") in Path(original).resolve().parents:
+            problems.append("this original belongs to the ZPyDosi test data: the tests use it")
+        msg = (f"Copy the {info['n_edits']} edit(s) saved in {p.rel(copy)} to the original:\n{original}\n\n"
+               f"A backup of the original is made first ({Path(original).stem}.backup-<date>{Path(original).suffix}). "
+               "Formulas are kept, except in the cells you edited.")
+        if problems:
+            msg += "\n\nCheck first:\n• " + "\n• ".join(problems)
+        if not messagebox.askyesno("Copy edits to original", msg + "\n\nContinue?", parent=self,
+                                   icon="warning" if problems else "question"):
+            return
+        try:
+            res = copy_back(copy, force=True)
+        except Exception as exc:
+            messagebox.showerror("Copy edits to original", f"Nothing was changed:\n{exc}", parent=self)
+            return
+        self.app.log.append(f"# copied {res.n_edits} edit(s) to {res.original} (backup: {res.backup.name})", "ok")
+        for w in res.warnings:
+            self.app.log.append("# " + w, "warn")
+        messagebox.showinfo("Copy edits to original", f"Done. Backup: {res.backup}" +
+                            ("\n\n" + "\n\n".join(res.warnings) if res.warnings else ""), parent=self)
+        self.refresh_copy_labels()
 
     def open_copy(self, kind):
         path = getattr(self.app.project, kind)
@@ -286,6 +339,7 @@ class App(tk.Tk):
         ttk.Button(bar, text="Clear log", command=lambda: self.log.clear()).pack(side="right")
         self.stop_btn = ttk.Button(bar, text="■ Stop", command=self.runner.stop, state="disabled")
         self.stop_btn.pack(side="right", padx=4)
+        ttk.Button(bar, text="Run logs", command=self.open_logs).pack(side="right")
         self.log = LogView(bottom)
         self.log.pack(fill="both", expand=True, padx=4, pady=(0, 4))
 
@@ -361,6 +415,8 @@ class App(tk.Tk):
 
     def _tab_changed(self):
         tab = self.nb.nametowidget(self.nb.select())
+        if tab is self.project_tab:
+            self.project_tab.refresh_copy_labels()
         if isinstance(tab, WalkthroughTab):
             tab._select()
 
@@ -440,6 +496,8 @@ class App(tk.Tk):
         page.set_status(f"{STATUS_ICON[status]} {text}")
         self.state_label.configure(text=f"{cmd.step}: {text}.")
         self.log.append(f"# {cmd.step}: {text}", "ok" if status == "ok" else "err")
+        if res.log is not None:
+            self.log.append(f"# log: {self.project.rel(str(res.log))}")
         try:
             (handler or page.on_result)(res)
         except Exception as exc:
@@ -455,6 +513,11 @@ class App(tk.Tk):
         t.insert("1.0", text)
         t.pack(fill="both", expand=True)
         ttk.Button(w, text="Copy to clipboard", command=lambda: (self.clipboard_clear(), self.clipboard_append(text))).pack(pady=4)
+
+    def open_logs(self):
+        folder = self.project.ws / "logs"
+        folder.mkdir(exist_ok=True)
+        open_path(folder)
 
     def on_close(self):
         if self.runner.busy and not messagebox.askyesno("Quit", "A script is running. Stop it and quit?", parent=self):

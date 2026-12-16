@@ -1,5 +1,6 @@
 ############################################################################################################
 ############################################################################################## variance & co
+import sys
 import numpy as np
 from numpy.random import rand
 import time
@@ -413,7 +414,7 @@ def icovar_jkk(l_l_v, l_w=None, do_cor=False, do_jackknife=False, fast_jackknife
         if blabla: print("cov calculation in",t1-t0,"s and cor in",t2-t1,"s and jkk in",t3-t2,"s")
         return cov, cor, jackknife_cov_var**0.5, jackknife_cor_var**0.5
     print("icovar_jkk - error")
-    exit()
+    sys.exit(1)
     
     
 def icovar_jkk_w_nan(l_l_v, l_w=None, do_cor=False, do_jackknife=False, fast_jackknife=False, blabla=False, nb_jkk=None, fast=True):
@@ -480,7 +481,7 @@ def icovar_jkk_w_nan(l_l_v, l_w=None, do_cor=False, do_jackknife=False, fast_jac
     err = 1e-50
     if l_w:
         print("l_w not implemented in icovar_jkk_w_nan yet, exit")
-        exit()
+        sys.exit(1)
     l_l_v = np.array(l_l_v)
     cov = np.array(np.ma.cov(np.ma.masked_invalid(l_l_v.T)),dtype=np.float64)
     moy = np.nanmean(l_l_v,axis=0)
@@ -520,7 +521,7 @@ def icovar_jkk_w_nan(l_l_v, l_w=None, do_cor=False, do_jackknife=False, fast_jac
                 return icovar_jkk_w_nan(l_l_v[np.arange(len(l_l_v))!=idx])
             else:
                 print("fast_jkk not allowed")
-                exit()
+                sys.exit(1)
             '''
                 tmp_cov = loc_cov*1.
                 if not fast:
@@ -560,7 +561,7 @@ def icovar_jkk_w_nan(l_l_v, l_w=None, do_cor=False, do_jackknife=False, fast_jac
         if blabla: print("cov calculation in",t1-t0,"s and cor in",t2-t1,"s and jkk in",t3-t2,"s")
         return cov, cor, jackknife_cov_var**0.5, jackknife_cor_var**0.5
     print("icovar_jkk_w_nan - error")
-    exit()
+    sys.exit(1)
 
 def weigted_cirmc_mean(Vec,l_w=None):
     """

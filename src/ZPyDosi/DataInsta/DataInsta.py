@@ -1,3 +1,4 @@
+import sys
 from ..Common.utils_general import lmap, formule2val
 from ..Common.CsvSeeker import CsvSeeker
 from ..Prints.PrintnSave import aff_list
@@ -84,4 +85,4 @@ class DataInsta:
             Error message describing the failure condition.
         """
         print("ERROR - DataInsta - "+txt)
-        exit()
+        sys.exit(1)

@@ -1,3 +1,4 @@
+import sys
 from ZPyDosi.Common.utils_general import get_aff_size, tex,time2strdetail
 from ZPyDosi.Prints.PrintnSave import aff
 from ZPyDosi.Plots.SubPlots import my_sub6
@@ -191,7 +192,7 @@ for i in range(sheet.nrows): #[:100]:
 					data_Bcr_x += [(h_eq, int(mi), int(se), float(dose))]
 				else:
 					print("ERROR - unrecognized state:", state)
-					exit()
+					sys.exit(1)
 			else:
 				data_Bcr_x += [(h_eq, int(mi), int(se), float(dose))]
 

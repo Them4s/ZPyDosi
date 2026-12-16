@@ -105,8 +105,11 @@ def a2_windows(csv: str, case: str, interactive: bool = True) -> Command:
 
 
 def a3_count(csv: str, case: str, plot: bool = False, interactive: bool = False,
-             dead_time_corr: bool = True, bkg_sub: bool = False, free_gain_keV: float | None = None) -> Command:
+             dead_time_corr: bool = True, bkg_sub: bool = False, free_gain_keV: float | None = None,
+             seed: int | None = None) -> Command:
     args = [f"csv={csv}", f"case={case}", f"plot={_b(plot)}"]
+    if seed is not None:
+        args.append(f"seed={int(seed)}")
     if not dead_time_corr:
         args.append("dead_time_corr=False")
     if bkg_sub:
@@ -122,10 +125,14 @@ def a4_cascade() -> Command:
     return Command("A4", [], False)
 
 
-def a5_efficiency(csv: str, case: str, n_sample: int = 2048, sig_src_to_zero: bool = False) -> Command:
+def a5_efficiency(csv: str, case: str, n_sample: int = 2048, sig_src_to_zero: bool = False,
+                  seed: int | None = None) -> Command:
     args = [f"csv={csv}", f"case={case}", f"n_sample={int(n_sample)}"]
     if sig_src_to_zero:
         args.append("sig_src_to_zero=True")
+    if seed is not None:
+        args.append(f"seed={int(seed)}")
+    args.append("serv=1")
     return Command("A5", args, False)
 
 
@@ -140,7 +147,7 @@ def a6_check(csv_data, csv_dosi, cases, print_all: bool = True, plot: bool = Fal
 
 
 def b1_ratio(csv_data, csv_dosi, cases, plot: bool = True) -> Command:
-    return Command("B1", _experiment_args(csv_data, csv_dosi, cases) + [f"plot={_b(plot)}"], False)
+    return Command("B1", _experiment_args(csv_data, csv_dosi, cases) + [f"plot={_b(plot)}", "serv=1"], False)
 
 
 def b2_nducup(csv_data, csv_dosi, cases, gr_order: int = 0, do_rm: bool = False, save: str = "") -> Command:

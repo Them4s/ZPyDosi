@@ -1,6 +1,7 @@
 
 
 
+import sys
 from ZPyDosi.Common.utils_general import lmap, aff_param, dup, dupx, get_aff_size
 from ZPyDosi.Common.CsvSeeker import get_csv, get_csv_list, get_csv_dosi_data
 from ZPyDosi.DosiFunctions.Dictionaries import d_spectro
@@ -83,7 +84,7 @@ class HPGe_master:														# small class to manage the EfficiencyCalibratio
 		l_pos_path = list(filter(lambda i: data_hpge_name[i]==name and data_hpge_pos[i]==pos, range(len(data_hpge_name))))
 		if len(l_pos_path) == 0 or len(l_pos_path)>1:
 			print ("error - get_hpge_calib_path -", len(l_pos_path),"choice(s) from",name,pos)
-			exit()
+			sys.exit(1)
 		self.d_hpge_calib[key] = EfficiencyCalibration(data_hpge_path[l_pos_path[0]])
 		return self.d_hpge_calib[key]
 		
@@ -478,7 +479,7 @@ for i_path_moni, path_moni in enumerate(l_path_moni):
 		tmp.plot(l_ax[0], c, label=r"$\mathrm{monitor~}"+str(i_path_moni+1)+"$")
 	else:
 		print ("Error - please update the assimilation procedure for monitors")
-		exit()
+		sys.exit(1)
 		#print "assimilate",i_moni, path_moni
 		#tmp = Measure(1.,datetime.datetime(*map(lambda s: int(s), [ye,mo,da,ho,mi,se])), dir_moni+"/"+path_moni)
 		#d_moni[moni].assimile(tmp, l_moni[(i_moni+1)%2], ax=l_ax[0])
@@ -493,7 +494,7 @@ ye,mo,da,ho,mi,se,v = path_moni.split("_")[:7]
 # CHOIX MONITEUR
 if moni not in d_moni:
 	print ("Error - asked monitor: "+moni+"  - list of available monitors: ", " ".join(d_moni.keys()))
-	exit()
+	sys.exit(1)
 l_cp_histo = d_moni[moni].propagate_rr(1., half_time, irrad_time, l_hpge_time, l_time_in_hpge, l_name, ax=l_ax[1]) # datetime.datetime(2019, 04, 01, 12, 00, 00), 
 
 
@@ -523,7 +524,7 @@ aff_v_s("n_sample for chi2 minimisation", n_sample)
 for i in range(len(l_eff_gamma)):
 	if l_eff_gamma[i] != l_eff_gamma[0] or l_gamma_inten[i] != l_gamma_inten[0]:
 		print ('Error in the uncertainty propagation, please implement the correlation in the efficiency')
-		exit()
+		sys.exit(1)
 nd_unc = 0.0101
 #nd_unc = 0
 

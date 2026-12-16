@@ -1,3 +1,4 @@
+import sys
 from ..Common.utils_general import lmap, lfilter
 import os
 import numpy as np
@@ -42,7 +43,7 @@ def get_sss_res(path, key):   #key : get_res
                 v = float(line.split()[-2])
                 return v
     print("{} not found in {}".format(key,path))
-    exit()
+    sys.exit(1)
 
 def get_sss_det(path, key, mid_E=False, no_E=False,spatial=False,time=False):   #key : get_res
     """
@@ -533,7 +534,7 @@ def recup_sss_out(paf, n=None, dim_p=None, trunc=False, recup_spectre=True,gr_or
             i += 1
     else:
         print ("ERROR - recup_sss_out -",paf,"- no data")
-        exit()
+        sys.exit(1)
     #print l_path
     #exit()
     for ipath, path in enumerate(l_path):

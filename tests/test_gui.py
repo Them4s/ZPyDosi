@@ -13,6 +13,7 @@ from ZPyDosi.gui.runner import ScriptRunner
 from ZPyDosi.gui.sheets import (CalibSheet, DosiSheet, ExperimentSheet, Table, TemplateSheet,
                                 make_working_copy, write_efficiency_case_csv)
 from ZPyDosi.gui.workspace import Project, load_demo
+from ZPyDosi.gui.writeback import copy_back, pending_edits, shift_formula
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
@@ -105,8 +106,10 @@ def test_calib_sheet_editing(tmp_path):
     cal.set_counting_case("Co60_Fu", {"path_data": co60})
 
     cal.add_counting_case("Co60_new", cal.counting_case("Eu152_Fu"))
-    cal.rename_case("Mn54_Fu", "Mn54_renamed")
-    cal.delete_case("Zn65_Fu")
+    cal.add_counting_case("Tmp_a", cal.counting_case("Eu152_Fu"))
+    cal.add_counting_case("Tmp_b", cal.counting_case("Eu152_Fu"))
+    cal.rename_case("Tmp_a", "Tmp_renamed")
+    cal.delete_case("Tmp_b")
     cal.set_efficiency_case("Fu_p13_oct_2020", {"fit_order": 5, "check_cascade": False,
                                                 "sources": ["Eu152_Fu", "Co60_new"]})
     cal.add_efficiency_case("my_fit", {"sources": ["Eu152_Fu"]})
@@ -119,7 +122,7 @@ def test_calib_sheet_editing(tmp_path):
 
     seeker = CsvSeeker(str(cal.path))
     assert seeker.get("Co60_new", "path_data") == cal.counting_case("Eu152_Fu")["path_data"]
-    assert seeker.get("Mn54_renamed", "labo_ref") == "nndc"
+    assert seeker.get("Tmp_renamed", "labo_ref") == "nndc"
     assert list(seeker.get_list("Fu_p13_oct_2020", "eff_data", "path_list")) == ["Eu152_Fu", "Co60_new"]
     assert int(seeker.get("Fu_p13_oct_2020", "fit_order")) == 5
     assert seeker.get("Fu_p13_oct_2020", "check_cascade") == "False"
@@ -127,10 +130,18 @@ def test_calib_sheet_editing(tmp_path):
     assert seeker.get_list("generic", "source_description", "name")[-1] == "X1-2020"
     assert list(seeker.get_list("generic", "tab_mat2peak", "X1")) == ["X1"]
     cal = CalibSheet(cal.path)
-    assert "Zn65_Fu" not in cal.counting_cases() and "Mn54_renamed" in cal.counting_cases()
+    assert "Tmp_b" not in cal.counting_cases() and "Tmp_renamed" in cal.counting_cases()
     assert cal.efficiency_cases() == ["Fu_p13_oct_2020", "my_fit"]
     with pytest.raises(KeyError):
         cal.add_counting_case("Eu152_Fu", {})
+    # repeated names are reported
+    assert not any("X1" in d for d in cal.duplicates())
+    peaks = cal.generic_table("tab_mat2peak")
+    cal.set_generic_table("tab_mat2peak", Table(peaks.header + ["X1"], [r + ["X1"] for r in peaks.rows]))
+    cal.set_efficiency_case("my_fit", {"sources": ["Eu152_Fu", "Eu152_Fu"]})
+    dups = cal.duplicates()
+    assert any("'X1' is a column 2 times" in d for d in dups)
+    assert any("'Eu152_Fu' is listed 2 times" in d for d in dups)
 
 
 def test_efficiency_case_csv(tmp_path):
@@ -186,6 +197,72 @@ def test_demo_workspace_and_runner(tmp_path):
     assert result.ok, result.output
     a, b = st.parse_energy_calibration(result.output)["linear"]
     assert a == pytest.approx(4.8493, abs=1e-3) and b == pytest.approx(-2.788, abs=1e-2)
+
+    # every run leaves a log: command, status, checksums of its inputs, output
+    log = result.log.read_text()
+    assert result.log.parent == tmp_path / "logs"
+    assert "status      ok" in log and "sha256=" in log and Path(tka).name in log and "a*x+b" in log
+    assert "\tA1\tok\t" in (tmp_path / "logs" / "runs.tsv").read_text()
+    failed = runner.run(st.Command("B1", []), tmp_path)        # missing parameters: exit code 1, logged
+    assert failed.returncode == 1 and "failed (exit code 1)" in failed.log.read_text()
+
+
+# ------------------------------------------------------- copy back to originals
+def test_shift_formula():
+    assert shift_formula("=F4/E4*100", "S", True, 3, 2, False) == "=F6/E6*100"      # 2 rows inserted before row 3
+    assert shift_formula("=F4/E4*100", "S", True, 5, 1, False) == "=F4/E4*100"      # inserted below: unchanged
+    assert shift_formula("=SUM($A$2:A10)", "S", True, 5, 2, True) == "=SUM($A$2:A8)"  # rows 5-6 deleted
+    assert shift_formula("=SUM(A5:A6)", "S", True, 5, 2, True) == "=SUM(#REF!)"
+    assert shift_formula("=S!B7*2", "S", False, 3, 1, False) == "=S!B8*2"           # from another sheet
+    assert shift_formula("=Other!B7*2", "S", False, 3, 1, False) == "=Other!B7*2"
+    assert shift_formula("=2.531*10^(-7)", "S", True, 1, 5, False) == "=2.531*10^(-7)"
+
+
+def test_copy_back_keeps_formulas(tmp_path):
+    import openpyxl
+    original = tmp_path / "orig" / "dosi.xlsx"
+    original.parent.mkdir()
+    shutil.copyfile(TESTS / "test_data" / "dosi.xlsx", original)
+    formulas = {c.coordinate: c.value for row in openpyxl.load_workbook(original).worksheets[0].iter_rows()
+                for c in row if isinstance(c.value, str) and c.value.startswith("=")}
+    assert formulas["K4"] == "=F4/E4*100"
+    work = make_working_copy(original, tmp_path / "sheets")
+    assert pending_edits(work)["n_edits"] == 0
+    dosi = DosiSheet(work)
+    t = dosi.dosimeters()
+    t.rows[0][t.header.index("weight")] = "0.12345"
+    t.rows.append(["New-dosi"] + t.rows[-1][1:])
+    dosi.set_dosimeters(t)
+    dosi.save()
+    # corrections table: one row more, inserted above the dosimeter table (shifts the rows below)
+    corr = dosi.corrections()
+    corr.rows.insert(0, list(corr.rows[0]))
+    dosi.set_corrections(corr)
+    dosi.save()
+    info = pending_edits(work)
+    assert info["n_edits"] > 0 and info["problems"] == []
+
+    res = copy_back(work)
+    assert res.backup.is_file() and res.warnings          # formulas: open once in Excel before direct use
+    ws = openpyxl.load_workbook(original).worksheets[0]
+    after = {c.coordinate: c.value for row in ws.iter_rows() for c in row
+             if isinstance(c.value, str) and c.value.startswith("=")}
+    assert len(after) == len(formulas)                     # every formula kept ...
+    assert "=F5/E5*100" in after.values() and "=F4/E4*100" not in after.values()   # ... and shifted by the new row
+    values = DosiSheet(original).dosimeters()               # data_only: formulas have no value yet, plain cells do
+    assert values.rows[0][values.header.index("weight")] == "0.12345"
+    assert values.column("name")[-1] == "New-dosi"
+    assert pending_edits(work)["n_edits"] == 0              # journal emptied
+    # the original changed elsewhere since the copy: refused unless forced
+    DosiSheet(work).save()
+    shutil.copyfile(res.backup, original)
+    assert any("modified" in s for s in pending_edits(work)["problems"])
+
+
+def test_template_link_is_not_copied_back(tmp_path):
+    project = Project(workspace=str(tmp_path), scripts_dir=str(ROOT / "Scripts"), python=sys.executable)
+    load_demo(project)
+    assert pending_edits(project.experiment)["n_edits"] == 0  # the workspace path written by the GUI stays local
 
 
 # ------------------------------------------------------------------- window

@@ -29,6 +29,7 @@
 # mv hpge_data/raw/data/Fu/Cr\ Fe/13_53_51_Fe_P_20_grd.CNF     hpge_data/raw/data/Fu/Cr\ Fe/13_53_51_Fe_P_20_pgrd.CNF
 
 # find $petale_analysis/../../../-\ Exchange\ -/CEA/PETALE/programme/Spectra -name "*Fe_P_11*"
+import sys
 from ZPyDosi.Common.ExcelSheet import ExcelSheet
 from .cnf import read_cnf_file
 import os
@@ -130,7 +131,7 @@ for i in range(log_meas.get_nb_row()):
             print("WARNING - trouve plusieurs path pour - "+dosi_name+" at "+hpge_pos.ljust(4),"in", hpge_name,":",l_path, "use #"+str(nro_path_a_utiliser))
         if len(l_path)==0:
             print("ERROR - pas de fichier CNF pour - "+dosi_name,hpge_name,hpge_pos,"avant filtre position il y avait :",l_path_save)
-            exit()
+            sys.exit(1)
         c = read_cnf_file(l_path[nro_path_a_utiliser], 'TRUE')
         d, mo, y, h, mi, s = c["Start time"].replace("-"," ").replace(":"," ").replace(",","").split()
         start = y+"_"+mo+"_"+d
@@ -181,7 +182,7 @@ while input_analysis.get(i,0) != name_exp     and i<nb_lines : i += 1
 while input_analysis.get(i,0) != "dosimeters" and i<nb_lines : i += 1
 if i>= nb_lines:
     print("ERROR - pb to find",name_exp,"in file",path_analysis)
-    exit()
+    sys.exit(1)
 i += 1
 d_dosiname2nro = {}
 while input_analysis.get(i,1) is not None:

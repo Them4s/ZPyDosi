@@ -1,3 +1,4 @@
+import sys
 import numpy as np
 
 def gen_dose_rate_fct(l_irradiation,time_zero,pos="BertholdCR_arret",log=False):
@@ -54,7 +55,7 @@ def gen_dose_rate_fct(l_irradiation,time_zero,pos="BertholdCR_arret",log=False):
         param = param_attente
     else:
         print("ERROR - gen_dose_rate_fct - pos",pos,"not in <BertholdCR_arret, BertholdCR_attente, lid_attente>")
-        exit()
+        sys.exit(1)
     def fct(x, param=param):
         x = np.array(x)
         v = x*0

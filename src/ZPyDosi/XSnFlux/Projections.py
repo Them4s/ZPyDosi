@@ -1,3 +1,4 @@
+import sys
 import numpy as np
 ############################################################################################################
 ######################################################################################## merge/project lists
@@ -180,7 +181,7 @@ def projet_vec_interpol(l_e1, l_e2, l_v2):
     #    l_e2, l_v2 = l_e2[:idlim], l_v2[:idlim]
     if l_e1[0]<l_e2[0] or l_e1[-1]>l_e2[-1]:
         print ("Error -  projet_vec_interpol - boundary larger than targer: from " +str([l_e2[0],l_e2[-1]]) +" to "+str([l_e1[0],l_e1[-1]]))
-        exit()
+        sys.exit(1)
     new_l_v2 = []
     ie2 = 0
     for e in l_e1:
@@ -224,7 +225,7 @@ def projet_vec_intervals_from_continus(l_e1, l_e2, l_v2):
     if len(l_e2) != len(l_v2):
         print ("Error -  projet_vec_intervals_from_continus: not the same size for l_e2 and l_v2")
         1/0
-        exit()
+        sys.exit(1)
     if abs(l_e2[0] /(l_e1[0] +1e-20)-1)<1e-10: l_e1[0]  = l_e2[0]
     if abs(l_e2[-1]/(l_e1[-1]+1e-20)-1)<1e-10: l_e1[-1] = l_e2[-1]
     if l_e1[0]<l_e2[0]:
@@ -234,7 +235,7 @@ def projet_vec_intervals_from_continus(l_e1, l_e2, l_v2):
         print (l_e2[:10])
         print ("Error -  projet_vec_intervals_from_continus - target boundary smaller than origin: from " +str([l_e2[0],l_e2[-1]]) +" to "+str([l_e1[0],l_e1[-1]]))
         1/0
-        exit()
+        sys.exit(1)
     l_e2, l_v2 = include_in_mesh(l_e1, l_e2, l_v2)
     l_v1 = []
     i1, i2 = 0, 0
@@ -286,17 +287,17 @@ def projet_vec_intervals_from_integrated(l_e1, l_e2, l_v2, sum_e=False):
     """
     if sum_e:
         print ('Error - projet_vec_intervals_from_integrated - sum_e - deprecated')
-        exit()
+        sys.exit(1)
     if len(l_e2)-1 != len(l_v2):
         print ("Error - projet_vec_intervals_from_integrated: len(l_e2) is supposed to be len(l_v2)+1")
         1/0
-        exit()
+        sys.exit(1)
     if abs(l_e2[0] /(l_e1[0] +1e-20)-1)<1e-10: l_e1[0]  = l_e2[0]
     if abs(l_e2[-1]/(l_e1[-1]+1e-20)-1)<1e-10: l_e1[-1] = l_e2[-1]
     if l_e1[0]<l_e2[0] or l_e1[-1]>l_e2[-1]:
         print ("Error -  projet_vec_intervals_from_integrated - target boundary smaller than origin: from " +str([l_e2[0],l_e2[-1]]) +" to "+str([l_e1[0],l_e1[-1]]))
         1/0
-        exit()
+        sys.exit(1)
     l_e2, l_v2 = include_in_mesh_piquet_interval(l_e1, l_e2, l_v2)
     l_v1 = []
     i1, i2 = 0, 0

@@ -78,7 +78,7 @@ def test_efficiency_calibration(tmp_path):
     run_script(
         tmp_path,
         str(spectro / "spectrum_counter11.py"),
-        "csv=test_data/spectro_files/meas_hpge_calib.xlsx", "case=Eu152_Fu", "serv=1"
+        "csv=test_data/spectro_files/meas_hpge_calib.xlsx", "case=Eu152_Fu", "serv=1", "seed=1"
     )
     count_out = tmp_path / "spectrum_count_out" / "Eu152_Fu"
     assert count_out.is_file()
@@ -93,16 +93,38 @@ def test_efficiency_calibration(tmp_path):
     proc = run_script(
         tmp_path,
         str(spectro / "spectrum_calib2.py"),
-        "csv=test_data/spectro_files/eff_calib_Eu152_Fu.csv", "case=Fu_p13_Eu152_only", "n_sample=256"
+        "csv=test_data/spectro_files/eff_calib_Eu152_Fu.csv", "case=Fu_p13_Eu152_only", "n_sample=256",
+        "seed=1", "serv=1"
     )
     assert "ERROR" not in proc.stdout, proc.stdout
     calib = tmp_path / "spectrum_calib_out" / "calib.txt"
     assert calib.is_file()
-    assert [line.split()[0] for line in calib.read_text().splitlines()[:7]] == \
+    first = calib.read_text()
+    assert [line.split()[0] for line in first.splitlines()[:7]] == \
         ["raw_data_e", "raw_data_v", "raw_data_s", "nrj", "eff", "stdv", "stdv_rel"]
+    # same seed, same Monte-Carlo sampling: the same curve and uncertainties
+    run_script(
+        tmp_path,
+        str(spectro / "spectrum_calib2.py"),
+        "csv=test_data/spectro_files/eff_calib_Eu152_Fu.csv", "case=Fu_p13_Eu152_only", "n_sample=256",
+        "seed=1", "serv=1"
+    )
+    assert calib.read_text() == first
 
     # A4 again, now with the fitted curve as calib_out
     shutil.copyfile(calib, tmp_path / "calib_out")
     proc = run_script(tmp_path, str(spectro / "check_cascade1.py"))
     assert "no calibration file <calib_out> found" not in proc.stdout
     assert "coinc maxi" in (tmp_path / "check_cascade.txt").read_text()
+
+
+def test_errors_give_exit_code_1(tmp_path):
+    # a missing mandatory parameter
+    proc = subprocess.run([sys.executable, str(ROOT / "Scripts" / "Spectrometry" / "ratioeff5.py")],
+                          cwd=tmp_path, capture_output=True, text=True, env={**os.environ, "MPLBACKEND": "Agg"})
+    assert proc.returncode == 1 and "please, provide parameter: csv_data" in proc.stdout
+    # C/E without the files of the previous steps: says which script to run first
+    proc = subprocess.run([sys.executable, str(ROOT / "Scripts" / "Analysis" / "irrad2hpge_21_WIP.py"),
+                           arg_csv, ard_dosi, arg_case],
+                          cwd=tmp_path, capture_output=True, text=True, env={**os.environ, "MPLBACKEND": "Agg"})
+    assert proc.returncode == 1 and "Spectrometry/ratioeff5.py" in proc.stdout

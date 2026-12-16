@@ -32,7 +32,7 @@ def _get_param(nom, defaut=def_forbiden):
     if defaut != def_forbiden:
             return defaut
     print("ERROR - please, provide parameter: "+nom)
-    exit()
+    sys.exit(1)
 
 def _aff_input_param(nom, r):
     if type(r) == list:

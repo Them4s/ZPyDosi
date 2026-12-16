@@ -1,6 +1,7 @@
 # sudo apt-get remove python-scipy
 # sudo python -m pip install scipy
 
+import sys
 import os
 import scipy 
 print(scipy.__version__)
@@ -33,6 +34,10 @@ input_csv = CsvSeeker(path_csv)
 abs_sig     = get_param_vari("abs_sig", bool, "y")
 l_path_in   = get_param_vari("l_in",     str, "spectrum_count_out").split("/")
 n_sample    = get_param_vari("n_sample",  int, "2048")
+seed        = get_param_vari("seed",      int, "-1")       # >= 0: reproducible Monte-Carlo sampling
+serv        = get_param_vari("serv",      bool, "False")   # no plot window (the figure is still saved)
+if seed >= 0:
+    np.random.seed(seed)
 
 sig_lim_cut = input_csv.get(case_csv, "sigma_cut [%]", float)/100
 order       = input_csv.get(case_csv, "fit_order",         int  )
@@ -101,7 +106,7 @@ d_forbid = {}
 if check_cascade:
     if not os.path.exists("check_cascade.txt"):
         print("ERROR - check_cascade.txt file does not exist - please run <python $path_python/check_cascade.py>")
-        exit()
+        sys.exit(1)
     for line in open("check_cascade.txt").readlines():
         if "coinc maxi" in line and float(line.split()[16][:-1])>0.4:
             #print(line)
@@ -312,4 +317,5 @@ if do_ref:                                                            # plot the
 fig.savefig("spectrum_calib_out/calib.png", bbox_inches=('tight'), dpi=200)
 
 
-plt.show()
+if not serv:
+    plt.show()

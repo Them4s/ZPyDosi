@@ -7,6 +7,7 @@
 Compute and save the uncertainties due to dosimetry nuclear data.
 '''
 
+import sys
 import os
 from ZPyDosi.Common.utils_general import lmap, get_aff_size, get_c, dup, dup_piquet,set_nice_ax
 from ZPyDosi.Common.GetParam import get_param_vari
@@ -168,7 +169,7 @@ elif mode == "je sais plus":
             ll_fs[-1] /= tmp_proj_xs * dosi_den
 else:
     print "Error - unrecognized mode"
-    exit()
+    sys.exit(1)
 '''
 
 

@@ -1,3 +1,4 @@
+import sys
 import os
 # from ..Analysis.cnf import read_cnf_file
 
@@ -76,7 +77,7 @@ elif l_param_nrj_calib[0] == "a*x**2+b*x+c":
 			return fct_pos2nrj_uni(x)			
 else:
 	print("energy calibration format error, please use a*x+b or a*x**2+b*x+c")
-	exit()
+	sys.exit(1)
 
 
 name_src  = "_".join(path_src_measurement.split("/")[-1].split("_")[8:])
@@ -180,7 +181,7 @@ for path_src_lvl in l_path_src_lvl:
 				
 	else:
 		print("Error - data format not recognized")
-		exit()
+		sys.exit(1)
 	
 	l_gamma_e_v  += l_gamma_e_v_tmp 
 	l_gamma_e_s  += l_gamma_e_s_tmp 

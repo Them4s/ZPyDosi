@@ -187,7 +187,7 @@ class Project:
         i = t.header.index("path_xls_example")
         t.rows[0][i] = self.rel(self.template)
         sheet.set_global_table("Gamma_spec_path", Table(t.header, t.rows))
-        sheet.save()
+        sheet.save(journal=False)      # a path to the workspace copy: not for the original sheet
 
 
 def load_demo(project: Project, overwrite: bool = False) -> list[str]:

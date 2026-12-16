@@ -139,7 +139,7 @@ for i in range(data.nb_dosi):
             counter_input = ExcelSheet(path_example)    # generation of the spectrum_counter4 xslx input
         except:
             print("ERROR - I need an example for the script spectrum_counter11.py - e.g. testdata/check_files/input_exemple.xlsx")
-            exit()
+            sys.exit(1)
         j = 0
         while counter_input.get(j,0) != "############################################################### MEASUREMENT":
             j += 1

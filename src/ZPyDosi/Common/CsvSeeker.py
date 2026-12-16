@@ -1,4 +1,5 @@
 # All CSV related Class and function
+import sys
 from ..Common.ExcelSheet import ExcelSheet
 from ..Common.utils_general import convtype, lmap
 import numpy as np
@@ -184,7 +185,7 @@ class CsvSeeker:
     
     def _err(self, txt):
         print("ERROR - CsvSeeker - "+txt)
-        exit()
+        sys.exit(1)
 
 
 _dict_path_csv_2_lines = {}
@@ -224,7 +225,7 @@ def get_csv_lines(path):
             #    print(lines[-1])
     else:
         print("ERROR - unregognized format -",path)
-        exit()
+        sys.exit(1)
     _dict_path_csv_2_lines[path] = lines+[]
     return lines
     
@@ -247,11 +248,11 @@ def get_csv(path_csv, key, case, data_type=None):
     while len(lines)>0 and lines[0].replace(",",";").split(";")[0] != case: lines.pop(0)
     if len(lines)==0:
         print("ERROR 404 - get_csv - case", case,"not found")
-        exit()
+        sys.exit(1)
     while len(lines)>0 and lines[0].replace(",",";").split(";")[0] != key: lines.pop(0)
     if len(lines)==0:
         print("ERROR 404 - get_csv - key", key,"not found")
-        exit()
+        sys.exit(1)
     return convtype(data_type, lines[0].replace(",",";").split(";")[1])
 
 def get_csv_dosi_data(path_csv, name, key):
@@ -291,7 +292,7 @@ def get_csv_dosi_data(path_csv, name, key):
     if len(lines)==0:
         print("Error - get_csv_dosi_data -",path_csv,"-", name,"-", key)
         1/0
-        exit()
+        sys.exit(1)
     return float(lines[0].replace("\n","").replace(",",";").split(";")[pos_key])
 
 def get_csv_list(path_csv, key1,key2, case, data_type=None, optional=True):
@@ -336,11 +337,11 @@ def get_csv_list(path_csv, key1,key2, case, data_type=None, optional=True):
     while len(lines)>0 and lines[0].replace(",",";").split(";")[0] != case: lines.pop(0)
     if len(lines)==0:
         print("ERROR 404 - get_csv_list - case", case,"not found")
-        exit()
+        sys.exit(1)
     while len(lines)>0 and lines[0].replace(",",";").split(";")[0] != key1: lines.pop(0)
     if len(lines)==0:
         print("ERROR 404 - get_csv_list - key", key2,"not found")
-        exit()
+        sys.exit(1)
     #print lines[0].replace("\n","").replace(",",";").split(";")
     if key2 not in lines[0] and optional:
         return None

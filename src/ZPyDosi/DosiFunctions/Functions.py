@@ -1,3 +1,4 @@
+import sys
 from ..Prints.PrintnSave import aff
 from ..Common.utils_general import lmap
 from .Dictionaries import d_matdosi_2_data
@@ -34,7 +35,7 @@ def _init_d_iso2mass(path_xsdata):
                 warn = True
             d_iso2mass[iso] = mass
     if warn:
-        exit()
+        sys.exit(1)
 
 def get_iso2mass(iso,path_xsdata):
     if d_iso2mass is None: _init_d_iso2mass(path_xsdata)

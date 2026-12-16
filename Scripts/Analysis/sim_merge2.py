@@ -1,3 +1,4 @@
+import sys
 from ZPyDosi.Common.utils_general import lmap
 from ZPyDosi.Common.GetParam import get_param_vari
 from ZPyDosi.Common.CsvSeeker import CsvSeeker
@@ -71,7 +72,7 @@ for case_csv in lcase_csv:
             for j in range(len(vec_s[0][i])):
                 if (float(vec_s[1][i][j])==0. and float(vec[1][i][j])!=0.0):
                     print("error")
-                    exit()
+                    sys.exit(1)
                 #w_tmp=[1/float(vec_s[s][i][j])**2 if float(vec_s[s][i][j])!=0 else 0 for s in range(len(vec_s))]
                 #w_tmp=[(1/(vec_s[s][i][j]))**2 if vec_s[s][i][j]!="0.000000e+00" else 0. for s in range(len(vec_s))]  #standard
                 #w_tmp=[1./(float(vec_s[s][i][j])/float(vec[s][i][j])) if vec[s][i][j]!="0.000000e+00" else 0 for s in range(len(vec_s))]

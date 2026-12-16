@@ -28,7 +28,7 @@ def get_param(nom, defaut="def_forbiden"):
         if defaut != "def_forbiden":
                 return defaut
         print("ERROR - please, provide parameter: "+nom)
-        exit()
+        sys.exit(1)
 
 
 # exit()
@@ -147,7 +147,7 @@ def easy_id(A,B,Virtual_BMC_replace=False): # returns the position of the elemen
                 break
         if pos==-1:
             print("Error: No position found in easy_id for: {}".format(a))
-            exit()
+            sys.exit(1)
         l_ids+=[i]
     return np.array(l_ids)
 
@@ -230,7 +230,7 @@ def icovar_jkk(l_l_v, l_w=None, do_cor=False, do_jackknife=False, fast_jackknife
         if blabla: print("cov calculation in",t1-t0,"s and cor in",t2-t1,"s and jkk in",t3-t2,"s")
         return cov, cor, jackknife_cov_var**0.5, jackknife_cor_var**0.5
     print("icovar_jkk - error")
-    exit()
+    sys.exit(1)
 
 
 # TODO replace by a ZPyDosi import
@@ -580,7 +580,7 @@ def Do_ace_project(zz,elt,aaa,which="prior"): # not used currently
     dico_mat=np.load(path_numpy_prior,allow_pickle=True)['dict_data'].tolist()
     l_MT=[]
     print("Error MT not defined yet in Do_ace_projection")
-    exit()
+    sys.exit(1)
     Big_vec=[]
     for MT in l_MT:
         Big_vec+=[projette(dico_ace[MT]["l_nrj"],dico_ace[MT]["l_xs"],dico_mat["l_nrj"])]
@@ -982,7 +982,7 @@ for i_loop in range(1 if not Looping else 123456789):
                     for j in range(len(vec_s[0][i])):
                         if (float(vec_s[1][i][j])==0. and float(vec[1][i][j])!=0.0):
                             print("error")
-                            exit()
+                            sys.exit(1)
                         #w_tmp=[1/float(vec_s[s][i][j])**2 if float(vec_s[s][i][j])!=0 else 0 for s in range(len(vec_s))]
                         #w_tmp=[(1/(vec_s[s][i][j]))**2 if vec_s[s][i][j]!="0.000000e+00" else 0. for s in range(len(vec_s))]  #standard
                         #w_tmp=[1./(float(vec_s[s][i][j])/float(vec[s][i][j])) if vec[s][i][j]!="0.000000e+00" else 0 for s in range(len(vec_s))]

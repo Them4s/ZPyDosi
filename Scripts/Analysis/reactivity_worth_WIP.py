@@ -1,4 +1,5 @@
 # py ~/Link_to_analysis/python/irrad/reactivity_worth_WIP.py csv_data=$csv_data csv_dosi=$csv_dosi
+import sys
 from ZPyDosi.Common.utils_general import lmap
 from ZPyDosi.Common.GetParam import get_param_vari
 from ZPyDosi.DataIrrad.DataIrrad import DataIrrad
@@ -46,7 +47,7 @@ def load_CFUL(path,offest=True):
                 off = d_offset_CFUL[key]
         if off ==0:
             print("ERROR in load_CFUL: CFUL id not found")
-            exit()
+            sys.exit(1)
         else:
             print("Offset correction applied")
     signal=(np.loadtxt(path,skiprows=5,dtype=np.float64)-off)
@@ -182,7 +183,7 @@ class DataCrit:
                     l_reactivity+=[self.Lambda*rand_omeg+sum(l_beta*rand_omeg/(self.lambda_+rand_omeg))]
             else:
                 print("Error in DataPeriod.CalcRho: det_Type unkown")
-                exit()
+                sys.exit(1)
             self.reactivity=np.mean(l_reactivity)
             self.reactivity_sig=np.std(l_reactivity)
     
@@ -358,7 +359,7 @@ def load_rod_rwgt(library="JEFF",do_nickel=False,do_plot=False,do_2004=False, do
       gen_time_sig= 0.001e-6   # values from Yifeng thesis
     else:
       print("Error: Wrong library for betas_i : exit")
-      exit()      
+      sys.exit(1)
     tau=2.531E-07
     for i in range(len(pos_north)):
         d_p2time_n[str(pos_north[i])]=north_time[i]

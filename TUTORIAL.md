@@ -46,6 +46,8 @@ pip install pytest
 > code in `src/` is correct.
 > To check which copy is in use:
 > `python -c "import ZPyDosi; print(ZPyDosi.__file__)"` should point to `.../src/ZPyDosi/`.
+> The tests themselves are protected: `tests/conftest.py` puts `src/` first on the import path of the tests
+> and of the scripts they start.
 
 **Optional: LaTeX.** If a `latex` executable is on your `PATH`, figures use
 LaTeX rendering; otherwise matplotlib's default text rendering is used.
@@ -70,6 +72,11 @@ python Scripts/Analysis/check10.py csv_data=tests/test_case.xlsx csv_dosi=tests/
 - **Booleans:** `True`, `true`, `yes`, `y`, `t` and `1` mean true. Anything else means false.
 - **Lists** are separated by `/`, for example `lcase=expNi_in2/expFe_in2` to process two experiments together.
 - **A missing mandatory parameter** prints `ERROR - please, provide parameter: <name>` and stops.
+- **Exit code:** a script that stops on an error (an `ERROR - ...` message) exits with code **1**; a
+  completed run exits with 0. Shell scripts and CI can therefore test `$?`, and chain steps with `&&`.
+- **Reproducible sampling:** `spectrum_counter11.py` (source activity, decay and line intensities) and
+  `spectrum_calib2.py` (fit uncertainties) use Monte-Carlo sampling. Add `seed=<integer>` to get the
+  same numbers on every run.
 - **An unknown or misspelled parameter is silently ignored.** For example,
   `tests/test_CoE.py` passes `t_corr=True` to `irrad2hpge_21_WIP.py`, but the
   script reads `dt_corr`, so the default value is used. Compare the
@@ -218,18 +225,18 @@ From the repository root:
 pytest -q
 ```
 
-Expected result: `14 passed` in about 1.5 minutes (`13 passed, 1 skipped` when tkinter or a display is missing: the GUI window test is then skipped).
+Expected result: `18 passed` in about 1.5 minutes (`17 passed, 1 skipped` when tkinter or a display is missing: the GUI window test is then skipped).
 
 Each test copies `tests/test_data/` into a fresh temporary folder (pytest's
 `tmp_path`), runs the scripts there with `subprocess`, and checks that **each
-script exits with return code 0**.
+script exits with return code 0** (a script that stops on an error exits with 1).
 
 | Test | Scripts, in order | What it covers |
 |---|---|---|
 | `test_import.py` | – | The package imports |
-| `test_spectro.py` | `test_my_script`: `check10` → `spectrum_counter11` → `spectrum_nrj2` → `spectrum_plot4`<br>`test_efficiency_calibration`: `spectrum_counter11` (Eu-152 source) → `check_cascade1` → `spectrum_calib2` → `check_cascade1` | Spectrum analysis: consistency check, peak counting, energy calibration, peak windows; efficiency calibration (sections A3b–A5) |
+| `test_spectro.py` | `test_my_script`: `check10` → `spectrum_counter11` → `spectrum_nrj2` → `spectrum_plot4`<br>`test_efficiency_calibration`: `spectrum_counter11` (Eu-152 source) → `check_cascade1` → `spectrum_calib2` (twice with the same `seed`: same curve) → `check_cascade1`<br>`test_errors_give_exit_code_1`: `ratioeff5` without arguments, `irrad2hpge_21_WIP` without the B1–B3 files | Spectrum analysis: consistency check, peak counting, energy calibration, peak windows; efficiency calibration (sections A3b–A5); error exit codes and messages |
 | `test_CoE.py` | `ratioeff5` → `nducup14_WIP` → `nducup_nuis4` → `irrad2hpge_21_WIP` | Efficiency transfer, nuclear-data uncertainty propagation, final C/E with covariance |
-| `test_gui.py` | `spectrum_nrj2` (through the GUI runner) | The graphical interface: sheet editing read back with `CsvSeeker`, command building, output parsing, and a window smoke test (skipped without tkinter or a display) |
+| `test_gui.py` | `spectrum_nrj2` (through the GUI runner) | The graphical interface: sheet editing read back with `CsvSeeker`, command building, output parsing, run logs, copying edits back to an original with its formulas, and a window smoke test (skipped without tkinter or a display) |
 
 Useful options:
 
@@ -239,9 +246,8 @@ pytest -q --basetemp=/tmp/zpy                 # keep the outputs in /tmp/zpy/tes
 pytest -q --junitxml=junit.xml                # what CI runs
 ```
 
-> **What "passed" means:** a test passes if the script returns exit code 0. Several
-> scripts report problems by printing `ERROR - ...` and then calling `exit()`,
-> which also returns 0. A green test therefore means "nothing crashed", not
+> **What "passed" means:** a test passes if the script returns exit code 0, that is, if it
+> neither crashed nor stopped on an `ERROR` (which exits with 1). It does not mean
 > "the numbers are right". When you change the physics, compare the
 > outputs with the reference copies kept in `tests/` (for example `tests/irra2hpge_out/irrad2hpge.csv`).
 
@@ -412,10 +418,12 @@ of the template given in the experiment sheet (`Gamma_spec_path` → `path_xls_e
 #### A3b: a calibration source, with `meas_hpge_calib.xlsx`
 
 ```bash
-mkdir -p spectrum_count_out          # the script does not create it
 python $ZPY/Scripts/Spectrometry/spectrum_counter11.py \
-    csv=test_data/spectro_files/meas_hpge_calib.xlsx case=Eu152_Fu serv=1
+    csv=test_data/spectro_files/meas_hpge_calib.xlsx case=Eu152_Fu serv=1 seed=1
 ```
+
+`seed=1` fixes the Monte-Carlo sampling of the source data (activity, decay, line intensities), so the
+efficiencies, and the curve of A5, are the same on every run. Without it they change slightly from run to run.
 
 The spectrum name contains `Eu152-2020`, which is listed in `source_description` (certified activity and reference date).
 The script therefore also computes the **efficiency** at each line and writes it:
@@ -427,8 +435,13 @@ head -4 spectrum_count_out/Eu152_Fu
 ```
 
 For a real calibration, run this for **every source** of the campaign (Eu-152, Co-60, Mn-54, Cs-137, …):
-each one has its own block in the spectrometry sheet (`Co60_Fu`, `Mn54_Fu`, …) and gives one `spectrum_count_out/<case>` file.
-These files are the input of A5.
+each one has its own block in the spectrometry sheet and gives one `spectrum_count_out/<case>` file.
+These files are the input of A5. The test data has two sources; count the second one the same way:
+
+```bash
+python $ZPY/Scripts/Spectrometry/spectrum_counter11.py \
+    csv=test_data/spectro_files/meas_hpge_calib.xlsx case=Co60_Fu serv=1 seed=1
+```
 
 ### Step A4: `check_cascade1.py`, flag lines affected by coincidence summing
 
@@ -496,7 +509,8 @@ The script:
 2. fits the polynomial on all sources together. The covariance includes the statistical
    uncertainty of each peak, and the activity uncertainty of each source, which is common to all lines of that source;
 3. prints the χ² of the fit and how it compares with the χ² expected from the uncertainties;
-4. samples the fit parameters (`n_sample`, default 2048) to compute the correlation matrix of the efficiency between energies.
+4. samples the fit parameters (`n_sample`, default 2048) to compute the correlation matrix of the efficiency between energies
+   (`seed=<integer>` makes this sampling reproducible; `serv=1` saves the figure without opening a window).
 
 **Outputs:** in `spectrum_calib_out/`:
 
@@ -507,10 +521,21 @@ The script:
 has this format), and enter its path in the `hpge` row of the experiment sheet. `irrad2hpge_21_WIP.py`
 reads it there (walkthrough B, step B4).
 
-**Trying it on the test data.** The `Fu_p13_oct_2020` block lists ten sources, but the test data only
-contains the Eu-152 spectrum, so the script would stop on the missing `spectrum_count_out/Co60_Fu`.
-The test data therefore includes a calibration case with only `Eu152_Fu`, as a small `;`-separated CSV file
-(the scripts read `.csv` sheets as well as `.xlsx`), `test_data/spectro_files/eff_calib_Eu152_Fu.csv`:
+**Trying it on the test data.** In the test sheet, `Fu_p13_oct_2020` uses the two sources counted in A3b,
+`Eu152_Fu` and `Co60_Fu`:
+
+```bash
+python $ZPY/Scripts/Spectrometry/spectrum_calib2.py \
+    csv=test_data/spectro_files/meas_hpge_calib.xlsx case=Fu_p13_oct_2020 seed=1 serv=1
+```
+
+This uses `spectrum_count_out/Eu152_Fu`, `spectrum_count_out/Co60_Fu` (A3b) and `check_cascade.txt` (A4).
+Expected output, with `seed=1` in A3b and here: 13 Eu-152 lines are dropped (8 for coincidence summing,
+5 for statistics), the two Co-60 lines (1173 and 1332 keV) are kept, and the fit gives `chi2 13.7`, with
+31 % of the χ² values expected from the uncertainties being lower.
+
+The test suite uses a smaller case with only `Eu152_Fu`, written as a `;`-separated CSV file (the scripts
+read `.csv` sheets as well as `.xlsx`), `test_data/spectro_files/eff_calib_Eu152_Fu.csv`:
 
 ```
 Fu_p13_Eu152_only;;
@@ -520,15 +545,6 @@ check_cascade;True;
 eff_data;path_list;
 ;Eu152_Fu;
 ```
-
-```bash
-python $ZPY/Scripts/Spectrometry/spectrum_calib2.py \
-    csv=test_data/spectro_files/eff_calib_Eu152_Fu.csv case=Fu_p13_Eu152_only
-```
-
-This uses `spectrum_count_out/Eu152_Fu` from A3b and `check_cascade.txt` from A4. Expected output:
-13 of the Eu-152 lines are dropped (statistics or summing), and the fit gives χ² ≈ 9. The value changes slightly
-from run to run, because `spectrum_counter11.py` computes the efficiencies by Monte-Carlo sampling.
 
 > In a `.csv` sheet, end every line with `;`. Otherwise the last value of the line keeps its line break,
 > and `True` is read as false.
@@ -730,19 +746,41 @@ Tkinter ships with Python on Windows and macOS. On Debian/Ubuntu (WSL included),
 |---|---|
 | **Project** | Choose the **workspace**: the folder the scripts run in, where their outputs go, and where the relative paths of the sheets start. Choose the four sheets: experiment (`csv_data`), dosimeters (`csv_dosi`), dosimeter template (`input_exemple.xlsx`) and calibration sheet (`meas_hpge_calib.xlsx`). Pick the case(s) to analyse. **Load the demo data into the workspace** copies `tests/test_data/` and the four test sheets into the workspace. |
 | **Experiment sheets** | Forms for one case of the experiment sheet (dates, paths, small tables), its `dosimeters` table, the global settings (`hpge`, `Gamma_spec_path`, `monitors`, …) and the dosimeter sheet. **New case from this one…** duplicates a case. |
-| **Calibration sheet** | The calibration sheet, in four sub-tabs. **Source measurements**: the cases counted by A3 (spectrum, background, `labo_ref`, energy calibration); each case is checked as the counter will read it (source name taken from the file name, certified or not, material, integration-windows file) and marked ✔, ⚠ or ✖. **Efficiency fits**: the cases of A5 (fit order, `sigma_cut`, `check_cascade`, measurement cases used). **Sources**: `source_description` (certified activities). **Materials and nuclear data**: the data folder, `tab_mat2peak` and `tab_mat2iso`, with **Add material…**. New, duplicate, rename and delete work on both kinds of case. Edits go into the working copy only when you click **Save**. |
+| **Calibration sheet** | The calibration sheet, in four sub-tabs. **Source measurements**: the cases counted by A3 (spectrum, background, `labo_ref`, energy calibration); each case is checked as the counter will read it (source name taken from the file name, certified or not, material, integration-windows file) and marked ✔, ⚠ or ✖. **Efficiency fits**: the cases of A5 (fit order, `sigma_cut`, `check_cascade`, measurement cases used). **Sources**: `source_description` (certified activities). **Materials and nuclear data**: the data folder, `tab_mat2peak` and `tab_mat2iso`, with **Add material…**. New, duplicate, rename and delete work on both kinds of case. Edits go into the working copy only when you click **Save**. A warning line lists **duplicates** (two cases or sources with the same name, a material listed twice in `tab_mat2peak`/`tab_mat2iso`, a source listed twice in `eff_data`): the scripts would silently use only one of them. |
 | **A · Spectrometry** | Steps A1–A6, one page each: inputs, **Run**, and the parsed results (fit coefficients, count tables, dropped lines, check table with differences above 0.5 % highlighted). Buttons write the results back where the next step needs them: A1 writes `a`, `b` into the template or the calibration sheet; A5 writes `calib.txt` into the `hpge` row; A6 copies the recounted values into the `dosimeters` table. |
 | **B · Counts → C/E** | Steps B1–B4 with their options. **Run all steps in order** chains them. B4 shows the C/E-1 table and opens the figures. |
 
 The output panel at the bottom shows the script output as it runs. **Stop** kills the running script.
+A3 and A5 have a **Random seed** field: leave it empty for random sampling, or give an integer to get the
+same numbers on every run (the `seed=` option of section 3.1).
+
+**Run logs.** Every run writes `<workspace>/logs/<date-time>_<step>_<script>.log` and adds one line to
+`<workspace>/logs/runs.tsv` (date, step, status, exit code, log file). A log holds the command, the ZPyDosi
+version (git commit, and whether `src/` had uncommitted changes), the Python version, every input file named
+in the arguments with its size, date and SHA-256, the HPGe calibration files used, the error lines and the
+full output. The **Run logs** button opens the folder. Keep these files with your results: they say exactly
+which data and which code produced them.
 
 ### 9.3 Working copies
 
 The GUI **never modifies the sheets you choose**. It copies each one into `<workspace>/sheets/` and edits
-only that copy; **Reset copy from original** in the Project tab replaces the copy with a fresh one. Two consequences:
+only that copy; **Reset copy from original** in the Project tab replaces the copy with a fresh one.
+The copies keep the **values** of formulas, not the formulas themselves (openpyxl cannot recompute them),
+because the scripts read those values.
 
-- the copies keep the **values** of formulas, not the formulas themselves (openpyxl cannot recompute them);
-- to keep your edits, use the files in `<workspace>/sheets/`, or copy them over the originals yourself.
+**Copying edits back to the original.** Each save also records the edits (changed cells, inserted and
+deleted rows) in a journal next to the copy, `<copy>.edits.json`. The Project tab shows, for each sheet,
+"N saved edit(s) not in the original", and **Copy edits to original…** replays them on the original:
+
+1. it refuses while the original is open in Excel (lock file `~$<name>.xlsx`), or if the original changed
+   since the copy was made (the journal stores its SHA-256);
+2. it saves a backup, `<name>.backup-<date-time>.xlsx`, next to the original;
+3. it applies the edits to the original **with its formulas**: only the cells you edited are replaced, and
+   formulas below an inserted or deleted row are shifted the way Excel does it;
+4. it marks the workbook for recalculation. **Open it once in Excel (or LibreOffice) and save it** before
+   running a script on it directly: until then the formula cells have no stored value.
+
+The GUI warns before copying back into the repository's `tests/` folder, since the tests rely on those files.
 
 The workspace settings are saved in `<workspace>/zpydosi_project.json`, and the last workspace in
 `~/.zpydosi_gui.json`.
@@ -752,8 +790,7 @@ The workspace settings are saved in `<workspace>/zpydosi_project.json`, and the 
 1. In **Project**, choose an empty workspace folder, then click **Load the demo data into the workspace**.
 2. **A · Spectrometry**: run A1, then A3 (dosimeter spectrum): you get the numbers of sections A1 and A3a.
    For the efficiency calibration, run A3 on the calibration sources (tick **Run all sources** to count every
-   measurement case of the calibration sheet; in the demo only `Eu152_Fu` has its spectrum, the others are
-   skipped), then A4, A5 (every counted source is ticked and fitted together; untick the ones to leave out) and A4 again
+   measurement case of the calibration sheet: `Eu152_Fu` and `Co60_Fu` in the demo), then A4, A5 (every counted source is ticked and fitted together; untick the ones to leave out) and A4 again
    with **Use the last fit**. A6 gives the check10 table, where `In-Pni-7-i` is highlighted.
 3. **B · Counts → C/E**: **Run all steps in order**. B4 shows the C/E-1 values of section 7.
 
@@ -765,13 +802,13 @@ A2 opens matplotlib windows: it needs a display and python3-tk.
 
 | Symptom | Cause / fix |
 |---|---|
-| `FileNotFoundError: Ratio/...`, `nducup_out/out_...`, `ndupnuis_out/out_...` | A prerequisite step was not run **in this folder**, or the spreadsheet changed since it was run (new hash). Rerun B1–B3. |
+| `ERROR - DataIrrad - missing ... in the current folder` | A prerequisite step (B1–B3) was not run **in this folder**, or the spreadsheet changed since it was run (new hash). The message gives the command to run. |
 | Behaviour does not match the code in `src/` | The package is not installed in editable mode. See section 2. |
-| `FileNotFoundError: spectrum_count_out/...` | Run `mkdir spectrum_count_out` before counting a calibration source. |
+| Efficiencies or calibration differ slightly between runs | Monte-Carlo sampling. Add `seed=<integer>` to `spectrum_counter11.py` and `spectrum_calib2.py` (GUI: **Random seed**). |
 | `ERROR - please, provide parameter: X` | Missing mandatory `X=...` argument. |
 | An option seems to have no effect | Check its spelling against the parameters printed at start-up. Unknown keys are ignored. |
 | `Error - no TKA file - ...` in `check10` | The name built from the `dosimeters` row does not match any file in `spectra_folder`. Check date, time, detector, position and name (including spaces). |
-| Script waits forever / opens windows on a server | Add `serv=1` (spectrometry) or `plot=False`, or set `MPLBACKEND=Agg`. |
+| Script waits forever / opens windows on a server | Add `serv=1` (spectrometry scripts, `spectrum_calib2`, `ratioeff5`) or `plot=False`, or set `MPLBACKEND=Agg`. |
 | High memory use in `nducup*` | Increase `gr_order`. |
 | `ERROR - check_cascade.txt file does not exist` in `spectrum_calib2` | Run `check_cascade1.py` (A4) in the same folder, or set `check_cascade` to `False` in the calibration block. |
 | `FileNotFoundError: data_spectrometry/...` in `check_cascade1` | It reads `data_spectrometry/` in the **current** folder; link or copy it there (see A4). |

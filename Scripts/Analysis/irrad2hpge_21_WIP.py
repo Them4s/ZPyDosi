@@ -9,6 +9,7 @@ where differencies between calssical and smapling method were observed. The reas
 large amount of dosimeters it may otherwised require cluster sized RAM for no reason.
 '''
 
+import sys
 from ZPyDosi.Common.GetParam import get_param_vari
 from ZPyDosi.Common.utils_general import aff_param, dupx, dup, get_c, get_aff_size, lmap, tex
 from ZPyDosi.Stats.Stats import cov_mult, cov_l_mult, cor_sig_to_cov, cov_to_sig_cor, sig2covdiag, cov_inv
@@ -164,7 +165,7 @@ if not do_remove: #manually reordering the value
                 if len(val)>0:
                     # self._err("_remove_commented, "+att+" shape do not fit: "+str(val.shape))
                     print("_remove_commented, "+att+" shape do not fit: "+str(val.shape))
-                    exit()
+                    sys.exit(1)
     
 data_irrad.aff_description()
 
@@ -214,14 +215,14 @@ class Measure:
         #dwell = 1
         if corrected_tka and not data_irrad:
             print("Error : \"data_irrad\" variable of \"DataIrrad\" class must be defined in script in order to apply dead time correction. \n Script aborted") 
-            exit()
+            sys.exit(1)
         l_v = []
         t_prev, l_v_prev = None, None
         for path in l_path.split("//"):
         
             if path.endswith(".CNF"):
                 print("ERROR - CNF file instead of TKA input file :",path)
-                exit()
+                sys.exit(1)
                 
             ye,mo,da,ho,mi,se,voie,dw = path.split("/")[-1].split("_")[:8]
             t =  datetime.datetime(*map(lambda s: int(s), [ye,mo,da,ho,mi,se]))
@@ -433,7 +434,7 @@ class Measure:
 
 if len(data_irrad.l_ndup_rr) != len(data_irrad.l_c):
     print ('ERROR - ndup data size do not match...', len(data_irrad.l_ndup_rr), len(data_irrad.l_c))
-    exit()
+    sys.exit(1)
 check_rel = (data_irrad.l_ndup_rr-data_irrad.l_c)/data_irrad.l_c
 print (aff_list("check vs ndup_rr [%]",check_rel*100))
 if np.max(check_rel) > 0.05:

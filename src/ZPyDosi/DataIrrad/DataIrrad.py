@@ -258,7 +258,11 @@ class DataIrrad:
             self.l_mat        = lmap(lambda name: name.split("-")[0], self.l_name)
             if load_ratio:
                 # self.d_ratio=load_dict_from_file(filename="Ratio/8d88ffabf2b0a63016e3c408c2cc58c8")  #PETALE all ratios
-                self.d_ratio=load_dict_from_file(filename="Ratio/"+self.get_key_for_ratio())       
+                path_ratio = "Ratio/"+self.get_key_for_ratio()
+                if not os.path.isfile(path_ratio):
+                    self._missing_prerequisite(path_ratio, "efficiency ratios between detectors (B1)",
+                                               "Spectrometry/ratioeff5.py")
+                self.d_ratio=load_dict_from_file(filename=path_ratio)
                 ratio_key= self.d_ratio.keys()
                 for (name_dosi, name,pos, iso, mt) in zip(l_name_tmp, l_hpge_id_tmp,l_hpge_pos_tmp, l_iso_tmp, l_mt_tmp):    # get the calibration
                     def get_data(name, pos, key):
@@ -505,7 +509,7 @@ class DataIrrad:
             else:
                 print("Error: Unknown case for load_petale_position")
                 print(case_csv)
-                exit()
+                sys.exit(1)
             start_column_face=3
             start_column_side=7
             start_column_meas_height=11
@@ -661,7 +665,7 @@ class DataIrrad:
         if "d" in dwell_time : dwell_time = dwell_time[1:]
         elif isinstance(dwell_time, str): 
             print("Error - in linearity_loss_corrected_tka dwell tim should be a \"float\"")
-            exit()
+            sys.exit(1)
         dwell_time=float(dwell_time)
         true_counts=[]
         if isinstance(tka,str): #check if the path is given instead of the array
@@ -673,7 +677,7 @@ class DataIrrad:
         if id_voie==2 or id_voie=="2": id_voie= "v2" 
         if id_voie not in ["v1","v2"] :
             print("ERROR : in function \"linearity_loss_corrected\" please enter \"v1\" or  \"v2\" as monitor id.")
-            exit()
+            sys.exit(1)
         tau=self.l_dead_time_param[id_voie]["tau"]
         #print(tau)
         true_counts=np.divide(tka,1-np.multiply(tka,tau/dwell_time))
@@ -1181,13 +1185,7 @@ class DataIrrad:
         '''
         path_ndup = "nducup_out/out_"+self.get_key_for_ndup()
         if not os.path.isfile(path_ndup):
-            print("looking for:",path_ndup)
-            print("ERROR - no nuclear data uncertaity propagation on the dosimeter rr founded...")
-            print("        please run first:")
-            print("#"*50)
-            print("python3.9 $petale_analysis/python/irrad/nducup13_WIP.py "+" ".join(sys.argv[1:]))
-            print("#"*50+"\n")
-            exit()
+            self._missing_prerequisite(path_ndup, "dosimetry cross-section uncertainty propagation (B2)", "Uncertainties/nducup14_WIP.py")
         
         lines = open(path_ndup).readlines()
         self.l_ndup_rr    =  np.array(lmap(lambda s:float(s), lines.pop(0).split()[1:]))        # stdv     3.83306223191e-12 2.13702492392e-12
@@ -1211,13 +1209,7 @@ class DataIrrad:
         
         path_ndup = "ndupnuis_out/out_"+self.get_key_for_ndup_nuis()
         if not os.path.isfile(path_ndup):
-            print("looking for:",path_ndup)
-            print("ERROR - no nuclear data uncertaity propagation on the reactor xs founded...")
-            print("        please run first:")
-            print("#"*50)
-            print("python3.9 $petale_analysis/python/irrad/nducup_nuis3.py    "+" ".join(sys.argv[1:]))
-            print("#"*50+"\n")
-            exit()
+            self._missing_prerequisite(path_ndup, "core nuclear-data uncertainty propagation (B3)", "Uncertainties/nducup_nuis4.py")
         
         lines = open(path_ndup).readlines()
         self.l_ndupnuis_rr    =  np.array(lmap(lambda s:float(s), lines.pop(0).split()[1:]))        # stdv     3.83306223191e-12 2.13702492392e-12
@@ -1240,13 +1232,7 @@ class DataIrrad:
         
         path_uppos = "up_pos_out/out_"+self.get_key_for_up_pos()
         if not os.path.isfile(path_uppos):
-            print("looking for:",path_uppos)
-            print("ERROR - no postion unceratinty file founded...")
-            print("        please run first:")
-            print("#"*50)
-            print("python ~/Link_to_analysis/python/irrad/up_pos_2_WIP.py    jolimat=True    "+" ".join(sys.argv[1:]))
-            print("#"*50+"\n")
-            exit()
+            self._missing_prerequisite(path_uppos, "position uncertainty propagation", "Uncertainties/up_pos_2_WIP.py", "jolimat=True")
         
         lines = open(path_uppos).readlines()
         self.l_uppos_rr    =  np.array(lmap(lambda s:float(s), lines.pop(0).split()[1:]))       
@@ -1262,9 +1248,21 @@ class DataIrrad:
         self.m_uppos_rel_cov = cor_sig_to_cov(self.m_uppos_cor, self.l_uppos_rel_sig)
         
         
+    @staticmethod
+    def _missing_prerequisite(path, what, script, extra_args=""):
+        """A file written by a previous step is missing: say which script writes it, then stop (exit code 1)."""
+        print("looking for:", os.path.abspath(path))
+        print("ERROR - DataIrrad - missing "+what+" in the current folder ("+os.getcwd()+")")
+        print("        it is written by "+script+"; run it first, from this folder, with the same sheets and cases:")
+        print("#"*50)
+        print("python <ZPyDosi>/Scripts/"+script+"  "+(extra_args+"  " if extra_args else "")+" ".join(sys.argv[1:]))
+        print("#"*50)
+        print("        the file name is a hash of the sheets and cases: if they changed since that run, run it again\n")
+        sys.exit(1)
+
     def _err(self, txt):
         print("ERROR - DataIrrad - "+txt)
-        exit()
+        sys.exit(1)
         
     def aff_description(self):
         '''

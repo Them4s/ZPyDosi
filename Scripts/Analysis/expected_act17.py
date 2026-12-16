@@ -1,6 +1,7 @@
 
 #python ../../../../python/irrad/expected_act.py calib=../../../../hpge/test_tp_fermi/calib_out_2019_02_25_p13_100h
 
+import sys
 from ZPyDosi.Common.GetParam import get_param_vari
 from ZPyDosi.Common.utils_general import lmap, get_aff_size, tex, str2time, time2str
 from ZPyDosi.DataIrrad.DataIrrad import DataIrrad
@@ -477,7 +478,7 @@ for idosi in range(data_irrad.nb_dosi):
 		if duree_irrad_v1 != duree_irrad_v2:
 			print("ERROR - impossible irradiation time for "+data_irrad.l_case_csv[idosi]+":")
 			print(data_irrad.l_planned_power_and_time[idosi],"vs staring at",t_irr_b,"and ending at",t_irr_e)
-			exit()
+			sys.exit(1)
 		l_irradiation += [(power_irrad, duree_irrad_v1, t_irr_b)]
 		l_date_test += [(t_irr_b-t0).total_seconds(), (t_irr_e-t0).total_seconds()]
 #print(l_irradiation)

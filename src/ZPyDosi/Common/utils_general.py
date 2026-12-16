@@ -128,7 +128,7 @@ def activity2float(s):
     elif s[-2:] == "Cu": fact = 37e9
     else:
         print("Error - activity2float -",s)
-        exit()
+        sys.exit(1)
     s = s[:-2]
     if s[-1] not in "0123456789.":
         fact *= {"u":1e-6, "m":1e-3, "k":1e3, "M":1e6, "G":1e9, "T":1e12}[s[-1]]
@@ -237,7 +237,7 @@ def str2time(s):
     if s[-1] == "m": return v*60
     if s[-1] == "s": return v*1
     print("Error - str2time -",s)
-    exit()
+    sys.exit(1)
     
 def int_with_zero(i, n, zero="0"):
     """
@@ -394,7 +394,7 @@ def set_nice_ax(ax, x="", y="", powmodulo=None):
         ax.set_yticks([10**int(i) for i in np.arange(-10,2)])
     if x not in ["pow","MeV"] and y not in ["pow","MeV"]:
         print("ERROR - set_nice_ax", x,y,"not in",["pow","MeV"])
-        exit()
+        sys.exit(1)
 
 def tex(s):
     """
@@ -565,7 +565,7 @@ def formule2val(text):
         print("ERROR - formule2val - "+s)
         print("here is the traceback:")
         print(traceback.print_exc())
-        exit()
+        sys.exit(1)
     return r
 
 
@@ -582,7 +582,7 @@ def gen_dose_rate_fct_old(l_irradiation,time_zero,pos="BertholdCR_arret",log=Fal
         fact = 0.006
     else:
         print("ERROR - gen_dose_rate_fct - pos",pos,"not in <BertholdCR_arret, BertholdCR_attente, lid_attente>")
-        exit()
+        sys.exit(1)
     def fct(x):
         #param = [1.8367498386316123e-05,0.00012299307547309054,6.392976909445525e-07,1.4060412106102535e-05]
         #param = [0.0018012578836661428,0.002325086566619239,0.0003129105608273616,0.0005380502325996562,7.993956229841799e-05,0.00014659109761208918,7.657444960992908e-06,2.461705194449664e-05,1.524776800760012e-07,2.4614905404731693e-05,1.3769839492151543e-07,2.461689673676992e-05,1.521005552669318e-08,2.463475145343631e-05]
