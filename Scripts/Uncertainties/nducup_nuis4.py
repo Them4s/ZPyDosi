@@ -14,6 +14,8 @@ from ZPyDosi.Plots.SubPlots import my_sub6, my_sub6_finalise, get_lim
 from ZPyDosi.Plots.MatrixPlots import aff_mat4
 from ZPyDosi.Stats.Stats import icovar_jkk, imoyvar, cov_to_sig_cor
 from ZPyDosi.XSnFlux.Aggregate import aggregate_spectrum
+from ZPyDosi.SimSheet.sim_sheet import SimSheetError, is_sim_sheet, samples_for_positions
+import sys
 from ZPyDosi.XSnFlux.GetIRDFF import get_irdff_iaea
 from ZPyDosi.XSnFlux.Projections import projet_vec_intervals_from_continus
 import numpy as np
@@ -56,14 +58,22 @@ else:
 
 l_path_todo = []
 l_pathpos = []
+d_path2lpos = {}
 for idosi in range(nb_dosi):
     path = data.l_sss_path_nuis[idosi]
     lpos  = data.l_sss_pos_nuis[idosi]
     if path not in l_path_todo:
         l_path_todo += [path]
+        d_path2lpos[path] = lpos.split("/")
         for ipos, pos in enumerate(lpos.split("/")):
             l_pathpos += [(path, pos)]
             pos_id += 1
+
+l_missing = [(data.l_name[i], l_pos_dosi[i], data.l_sss_path_nuis[i]) for i in range(nb_dosi) if (data.l_sss_path_nuis[i], l_pos_dosi[i]) not in l_pathpos]
+if l_missing:
+    for name, pos, path in l_missing:
+        print("ERROR - position "+pos+" of the dosimeter "+name+" is not among the positions of "+path+": "+"/".join(d_path2lpos[path]))
+    sys.exit(1)
 
 
 
@@ -71,9 +81,27 @@ for idosi in range(nb_dosi):
 ll_vtot   = []
 ll_srel   = []
 irand=0
+l_nrj_piquet = None
+if any(is_sim_sheet(p) for p in l_path_todo):     # simulation sheet(s): samples_<pos> worksheets
+    if not all(is_sim_sheet(p) for p in l_path_todo):
+        print("ERROR - sss_path_nduc: mixing Serpent runs and simulation sheets is not supported")
+        sys.exit(1)
+    try:
+        a_v, l_srel_sheet, l_nrj_piquet = samples_for_positions([(p, d_path2lpos[p]) for p in l_path_todo], gr_order)
+    except SimSheetError as exc:
+        print("ERROR - sss_path_nduc - "+str(exc))
+        sys.exit(1)
+    ll_vtot = [list(v) for v in a_v]
+    ll_srel = [list(l_srel_sheet)]*len(ll_vtot)
+    l_vtot = ll_vtot[-1]
+    irand = len(ll_vtot)
+    nb_nrj = len(l_nrj_piquet)-1
+    l_path_todo_serpent = []
+else:
+    l_path_todo_serpent = l_path_todo
 # for path_todo in l_path_todo:
 #     print(path_todo + str(irand+1)+"/input_mat_sss_2_of/perspectra")
-while all([os.path.isfile(path_todo + str(irand+1)+"/input_mat_sss_2_of/perspectra") for path_todo in l_path_todo]):
+while l_path_todo_serpent and all([os.path.isfile(path_todo + str(irand+1)+"/input_mat_sss_2_of/perspectra") for path_todo in l_path_todo]):
     # print("COUCOU")
     irand+=1
     l_vtot = []
@@ -102,6 +130,9 @@ while all([os.path.isfile(path_todo + str(irand+1)+"/input_mat_sss_2_of/perspect
 #    exit()
     ll_vtot += [l_vtot]
     ll_srel += [l_srel]
+if irand < 2:
+    print("ERROR - at least two random nuclear-data simulations are needed, found "+str(irand)+": looked for "+", ".join(p+str(irand+1)+"/input_mat_sss_2_of/perspectra" for p in l_path_todo))
+    sys.exit(1)
 ll_srel = np.array(ll_srel)
 l_vtot_ave = np.mean(ll_vtot, axis=0)
 l_srel_ave = np.mean(ll_srel, axis=0)
@@ -110,7 +141,8 @@ l_srel_ave = np.mean(ll_srel, axis=0)
 #exit()
 print("Coucou")
 E1,E2 = 1e-10, 20.
-l_nrj_piquet = 10**(((np.log10(E2)-np.log10(E1)) * np.array(range(nb_nrj+1))*1./(nb_nrj  )) + np.log10(E1))
+if l_nrj_piquet is None:
+    l_nrj_piquet = 10**(((np.log10(E2)-np.log10(E1)) * np.array(range(nb_nrj+1))*1./(nb_nrj  )) + np.log10(E1))
 l_nrj        = (l_nrj_piquet[1:] + l_nrj_piquet[:-1])/2
 
 d_pos_2_cov = {}

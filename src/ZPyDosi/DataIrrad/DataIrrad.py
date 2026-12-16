@@ -4,6 +4,7 @@ from ..Common.ExcelSheet import ExcelSheet
 from ..Stats.Stats import cor_sig_to_cov
 from ..EfficiencyCalibration.EfficiencyCalibration import EfficiencyCalibration
 from ..Serpent2_utils.sss2_utils import get_sss_res, get_sss_out
+from ..SimSheet.sim_sheet import SimSheetError, is_sim_sheet, read_sim_sheet, sample_positions, sim_key, aggregate, lethargy_widths, to_float
 from ..Prints.PrintnSave import aff, load_dict_from_file, aff_list, aff_decription_s_v_cov
 from ..DosiFunctions.Dictionaries import d_spectro, d_mt2name
 from ..DosiFunctions.Functions import get_at_density, mass_rad_mat_2_ep
@@ -240,7 +241,7 @@ class DataIrrad:
                 self.l_NDlib       += [" "] *int(max([1,nb_new_dosi]))
             # print(self.l_NDlib)
             if True:
-                path, pos = data_csv.get(case_csv, "sss_path_nduc",data_type=str,default="NoPath NoPos").split()
+                path, pos = self._path_and_positions(data_csv.get(case_csv, "sss_path_nduc",data_type=str,default="NoPath NoPos"), "sss_path_nduc")
                 self.l_sss_path_nuis        += [path] *int(max([1,nb_new_dosi]))
                 self.l_sss_pos_nuis         += [pos]  *int(max([1,nb_new_dosi]))
             if True:
@@ -785,7 +786,7 @@ class DataIrrad:
         """
         txt  = " ".join(self.l_name)
         txt += " ".join(self.l_mat)
-        txt += " ".join(self.l_sss_path)
+        txt += " ".join(map(sim_key, self.l_sss_path))
         txt += " ".join(self.l_key_irdff_iaea)
         return hashlib.md5(bytes(txt, 'utf-8')).hexdigest()
     
@@ -804,7 +805,7 @@ class DataIrrad:
         """
         txt  = " ".join(self.l_name)
         txt += " ".join(self.l_mat)
-        txt += " ".join(self.l_sss_path_nuis)
+        txt += " ".join(map(sim_key, self.l_sss_path_nuis))
         txt += " ".join(self.l_sss_pos_nuis)
         txt += " ".join(self.l_key_irdff_iaea)
         #print("coucou", hashlib.md5(bytes(txt, 'utf-8')).hexdigest(), self.l_sss_path_nuis)
@@ -996,6 +997,10 @@ class DataIrrad:
         """
         print("load_sss_results")
         print(self.nb_dosi)
+        if any(is_sim_sheet(p) for p in self.l_sss_path):
+            self._load_sim_sheet_results(load_sss_spectrum)
+            if not self.keff_only: self.m_c = cor_sig_to_cov(self._c_correlation(), np.array(self.l_cs))
+            return
         def i2den_irdff(i):
             lines = open(self.l_sss_path[i]+".out").readlines()                            # step 1: get de atomic density
             while self.l_iso[i][:-1]+".34y" not in lines[-1]:
@@ -1153,19 +1158,7 @@ class DataIrrad:
                     self._err("error 404 pas trouve de dosi demande dans le calcul sss - "+str((dosi_name, dosi_iso, dosi_mt)))
         
         #exit()
-        cor = np.zeros((self.nb_dosi, self.nb_dosi))
-        d_calc2lnro = {}
-        for idosi in range(self.nb_dosi):
-            name, iso, mt, path_sss = self.l_name[idosi], self.l_iso[idosi], self.l_mt[idosi], self.l_path_case[idosi]
-            if (name, iso, mt, path_sss) not in d_calc2lnro:
-                d_calc2lnro[(name, iso, mt, path_sss)] = []
-            d_calc2lnro[(name, iso, mt, path_sss)] += [idosi]
-        
-        for key, l in d_calc2lnro.items():
-            #print key, l
-            for i in l:
-                for j in l:
-                    cor[i,j] = 1
+        cor = self._c_correlation()
         # print(cor)
         # print(self.l_cs)
         
@@ -1176,6 +1169,100 @@ class DataIrrad:
         # self.l_sss_keff   = np.array(lmap(lambda i : get_sss_res(self.l_sss_path[i]+"_res.m", "IMP_KEFF")[0] , range(max([1,self.nb_dosi]))))
         # self.l_sss_keff_s = np.array(lmap(lambda i : get_sss_res(self.l_sss_path[i]+"_res.m", "IMP_KEFF")[1] , range(max([1,self.nb_dosi]))))
         if not self.keff_only: self.m_c = cor_sig_to_cov(cor, np.array(self.l_cs))
+
+    def _c_correlation(self):
+        """Correlation of the calculated values: 1 between the measurements of the same simulated dosimeter."""
+        cor = np.zeros((self.nb_dosi, self.nb_dosi))
+        d_calc2lnro = {}
+        for idosi in range(self.nb_dosi):
+            name, iso, mt, path_sss = self.l_name[idosi], self.l_iso[idosi], self.l_mt[idosi], self.l_path_case[idosi]
+            if (name, iso, mt, path_sss) not in d_calc2lnro:
+                d_calc2lnro[(name, iso, mt, path_sss)] = []
+            d_calc2lnro[(name, iso, mt, path_sss)] += [idosi]
+        
+        for key, l in d_calc2lnro.items():
+            for i in l:
+                for j in l:
+                    cor[i,j] = 1
+        return cor
+
+    def _path_and_positions(self, value, key):
+        """'<prefix> <pos1/pos2/...>' (Serpent runs) or '<sheet.xlsx> [pos1/pos2/...]' (simulation sheet)."""
+        sp = str(value).split()
+        if len(sp) == 1 and is_sim_sheet(sp[0]):
+            try:
+                positions = sample_positions(sp[0])
+            except SimSheetError as exc:
+                self._err(key+": "+str(exc))
+            if not positions:
+                self._err(key+": "+sp[0]+" has no samples_<position> worksheet")
+            return sp[0], "/".join(positions)
+        if len(sp) != 2:
+            self._err(key+" must be '<path> <pos1/pos2/...>', got: "+repr(value))
+        return sp[0], sp[1]
+
+    def _load_sim_sheet_results(self, load_sss_spectrum):
+        """Same attributes as the Serpent reader, from simulation sheets (ZPyDosi.SimSheet)."""
+        if not all(is_sim_sheet(p) for p in self.l_sss_path):
+            self._err("sss_path: mixing Serpent outputs and simulation sheets in one analysis is not supported")
+        cache = {}
+        def sheet(path):
+            if path not in cache:
+                print("reading simulation sheet:", path)
+                try:
+                    cache[path] = read_sim_sheet(path, parts=("info", "rates") + (("spectra",) if load_sss_spectrum else ()))
+                except SimSheetError as exc:
+                    self._err(str(exc))
+            return cache[path]
+        def number(d, key, default=None):
+            try:
+                return d.info_float(key, default)
+            except SimSheetError as exc:
+                self._err(str(exc))
+        n = max([1, self.nb_dosi])
+        self.l_power_per_src_n   = np.array([number(sheet(self.l_sss_path[i]), "power_per_source_neutron") for i in range(n)])
+        self.l_power_per_src_n_s = np.array([number(sheet(self.l_sss_path[i]), "power_per_source_neutron_sig") for i in range(n)])
+        self.l_sss_keff   = np.array([number(sheet(self.l_sss_path[i]), "keff", 1.) for i in range(n)])
+        self.l_sss_keff_s = np.array([number(sheet(self.l_sss_path[i]), "keff_sig", 0.) for i in range(n)])
+        if self.keff_only:
+            return
+        self.l_c, self.l_cs = [], []
+        for idosi in range(self.nb_dosi):
+            path, name = self.l_sss_path[idosi], self.l_name[idosi]
+            row = sheet(path).rate_row(name)
+            if row is None:
+                self._err(path+" - reaction_rates: no row for the dosimeter "+name)
+            for j, want in ((1, self.l_iso[idosi]), (2, self.l_mt[idosi])):
+                have = str(row[j]).strip()
+                have = have.removesuffix(".0")
+                if have and have != str(want).strip():
+                    self._err(path+" - reaction_rates: "+("iso" if j == 1 else "mt")+" of "+name+" is "+have+", the dosimeters table says "+str(want))
+            try:
+                self.l_c  += [to_float(row[3])]
+                self.l_cs += [to_float(row[4])]
+            except (ValueError, TypeError):
+                self._err(path+" - reaction_rates: rr / rr_sig of "+name+" are not numbers")
+        if load_sss_spectrum:
+            self.ll_fv, self.ll_fs = [], []
+            grid = None
+            for idosi in range(self.nb_dosi):
+                path, name = self.l_sss_path[idosi], self.l_name[idosi]
+                d = sheet(path)
+                spec = d.spectrum(name)
+                if d.spectra_grid is None or spec is None:
+                    self._err(path+" - spectra: no spectrum for the dosimeter "+name+" (needed by nducup14)")
+                try:
+                    g, v, s = aggregate(d.spectra_grid, spec[0], spec[1], self.gr_order)
+                except SimSheetError as exc:
+                    self._err(path+" - "+str(exc))
+                if grid is None:
+                    grid = g
+                elif len(g) != len(grid) or not np.allclose(g, grid, rtol=1e-6):
+                    self._err("spectra: all the dosimeters must use the same energy groups ("+path+")")
+                du = lethargy_widths(g)
+                self.ll_fv += [list(v/du)]      # per unit lethargy, as the Serpent reader
+                self.ll_fs += [list(s/du)]
+            self.l_fe = np.array(grid)
  ####################################################################       
         
     def _load_ndup(self):

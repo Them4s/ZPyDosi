@@ -6,6 +6,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
+from ..SimSheet.sim_sheet import is_sim_sheet
 from . import steps as st
 from .sheets import CalibSheet, ExperimentSheet, Table, TemplateSheet, write_efficiency_case_csv
 from .widgets import PAD, CheckList, KeyValueForm, LabeledEntry, PathField, TableEditor, show_image, wrap_label
@@ -103,7 +104,7 @@ class StepPage(ttk.Frame):
 
     # ---------------------------------------------------------------- run
     def run(self, on_done=None) -> None:
-        if self.app.check_ready() and self.app.calib_tab.maybe_save() and self.prepare():
+        if self.app.check_ready() and self.app.calib_tab.maybe_save() and self.app.sim_tab.maybe_save() and self.prepare():
             self.app.run_command(self, self.command(), on_done=on_done)
 
     def show_command(self) -> None:
@@ -405,7 +406,7 @@ class A3Count(StepPage):
 
     def run_all_sources(self, on_done=None) -> None:
         """Count every measurement case of the calibration sheet, one after the other."""
-        if not (self.app.check_ready() and self.app.calib_tab.maybe_save()):
+        if not (self.app.check_ready() and self.app.calib_tab.maybe_save() and self.app.sim_tab.maybe_save()):
             return
         if not self.p.calib:
             messagebox.showerror("A3", "Choose the calibration sheet in the Project tab.", parent=self)
@@ -917,12 +918,17 @@ class B2Dosimetry(ExperimentStep):
 class B3Core(ExperimentStep):
     step = "B3"
     description = ("Estimates the uncertainty due to the core nuclear data from the simulations with randomly "
-                   "sampled data (sss_path_nduc: num1, num2, … are read until one is missing). Writes "
+                   "sampled data (sss_path_nduc: Serpent runs num1, num2, … read until one is missing, or the "
+                   "samples_ worksheets of a simulation sheet). With a simulation sheet whose groups are already "
+                   "merged, use gr_order=0. Writes "
                    "ndupnuis_out/out_<hash>, read by B4. An existing result is reused unless 'redo' is ticked.")
 
     def build_step_options(self, f):
         self.gr = LabeledEntry(f, "gr_order (group 2^n bins, saves RAM)", "4")
         self.gr.pack(anchor="w", **PAD)
+        self.gr_note = ttk.Label(f, text="", foreground="#9a6700")
+        self.gr_note.pack(anchor="w", **PAD)
+        self._uses_sheet = None
         self.redo = self.bool_var(f, "Recompute even if the result exists (redo)")
         self.rm = self.bool_var(f, "Drop the dosimeters marked 'x' in the order column (do_rm)")
         self.big = self.bool_var(f, "Big_dosi (positions P*_3 / P*_5 share the tally of P*_1)", True)
@@ -934,6 +940,20 @@ class B3Core(ExperimentStep):
         row.pack(fill="x", **PAD)
         ttk.Button(row, text="Show figure", command=lambda: show_image(self, self.p.ws / "ndupnuis_out" / "img.png")).pack(side="left")
         ttk.Button(row, text="Show correlation zoom", command=lambda: show_image(self, self.p.ws / "ndupnuis_out" / "corr_zoom.png")).pack(side="left", padx=4)
+
+    def refresh(self):
+        super().refresh()
+        exp = self.app.experiment_tab.exp
+        uses = False
+        if exp:
+            cases = set(exp.cases())
+            uses = any(is_sim_sheet((exp.case_values(c).get("sss_path_nduc", "").split() or [""])[0])
+                       for c in self.p.cases if c in cases)
+        if uses != self._uses_sheet:     # only when it changes, to keep the user's own choice
+            self.gr.set("0" if uses else "4")
+            self._uses_sheet = uses
+        self.gr_note.configure(text="The case uses a simulation sheet: its energy groups are used as they are "
+                                    "(gr_order=0) unless you merge them further." if uses else "")
 
     def command(self):
         return st.b3_nuis(*self.args(), gr_order=int(self.gr.get() or 0), redo=self.redo.get(),
@@ -949,7 +969,7 @@ class B3Core(ExperimentStep):
 class B4CE(ExperimentStep):
     step = "B4"
     description = ("Computes the measured reaction rates (counts → activity with dead time, decay, efficiency × "
-                   "ratio (B1), self-absorption, power history), compares them with the Serpent results (C/E) and "
+                   "ratio (B1), self-absorption, power history), compares them with the simulation (Serpent outputs or simulation sheet: C/E) and "
                    "propagates all uncertainties and correlations (B2, B3). Results in irra2hpge_out/.")
 
     def build_step_options(self, f):

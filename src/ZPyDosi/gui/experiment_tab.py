@@ -14,8 +14,8 @@ HINTS = {
     "time_start_irrad": "hh_mm_ss",
     "time_stop_irrad": "hh_mm_ss",
     "monitor_path": "fission-chamber history (.TKA)",
-    "sss_path": "Serpent reference output prefix",
-    "sss_path_nduc": "random-ND runs prefix, space, positions a/b/c",
+    "sss_path": "Serpent output prefix, or a simulation sheet .xlsx (Simulation tab)",
+    "sss_path_nduc": "random-ND runs prefix + space + positions a/b/c, or a simulation sheet .xlsx",
     "sss_path_up_pos": "position runs prefix, space, positions",
 }
 

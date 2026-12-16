@@ -161,8 +161,8 @@ which the scripts are run on a real experiment.
 | `compo_plate` | Material of the PETALE plate (`Ni`) |
 | `date`, `time_start_irrad`, `time_stop_irrad` | Irradiation window |
 | `monitor_path` | Fission-chamber history recorded during the irradiation (`test_data/power_profile/*.TKA`) |
-| `sss_path` | Reference Serpent 2 simulation (prefix of `input_det0.m`, `input_res.m`, ...) |
-| `sss_path_nduc` | Prefix of the perturbed (random nuclear data) simulations, followed by the list of tally positions, separated by `/` |
+| `sss_path` | Reference Serpent 2 simulation (prefix of `input_det0.m`, `input_res.m`, ...), or a **simulation sheet** `.xlsx` (end of section 7, *Simulation sheet*) |
+| `sss_path_nduc` | Prefix of the perturbed (random nuclear data) simulations, followed by the list of tally positions, separated by `/`; or a simulation sheet `.xlsx` (positions optional) |
 | `sss_path_up_pos` | Same for position perturbations (`dummy` here: not tested) |
 | `water_lvl`, `Control_rod_height`, `temperature` | Reactor state |
 | `dosimeters` | **One row per HPGe measurement** (see below) |
@@ -225,7 +225,7 @@ From the repository root:
 pytest -q
 ```
 
-Expected result: `18 passed` in about 1.5 minutes (`17 passed, 1 skipped` when tkinter or a display is missing: the GUI window test is then skipped).
+Expected result: `23 passed` in about 3 minutes (`22 passed, 1 skipped` when tkinter or a display is missing: the GUI window test is then skipped).
 
 Each test copies `tests/test_data/` into a fresh temporary folder (pytest's
 `tmp_path`), runs the scripts there with `subprocess`, and checks that **each
@@ -236,6 +236,7 @@ script exits with return code 0** (a script that stops on an error exits with 1)
 | `test_import.py` | – | The package imports |
 | `test_spectro.py` | `test_my_script`: `check10` → `spectrum_counter11` → `spectrum_nrj2` → `spectrum_plot4`<br>`test_efficiency_calibration`: `spectrum_counter11` (Eu-152 source) → `check_cascade1` → `spectrum_calib2` (twice with the same `seed`: same curve) → `check_cascade1`<br>`test_errors_give_exit_code_1`: `ratioeff5` without arguments, `irrad2hpge_21_WIP` without the B1–B3 files | Spectrum analysis: consistency check, peak counting, energy calibration, peak windows; efficiency calibration (sections A3b–A5); error exit codes and messages |
 | `test_CoE.py` | `ratioeff5` → `nducup14_WIP` → `nducup_nuis4` → `irrad2hpge_21_WIP` | Efficiency transfer, nuclear-data uncertainty propagation, final C/E with covariance |
+| `test_simsheet.py` | `nducup14_WIP`, `nducup_nuis4` (Serpent outputs and simulation sheet) | The simulation sheet (end of section 7, *Simulation sheet*): pasting numbers, converting the Serpent test results to a sheet, reading it back; `DataIrrad` and B3 give the same results from the sheet as from the Serpent files; clear errors for a missing dosimeter or position |
 | `test_gui.py` | `spectrum_nrj2` (through the GUI runner) | The graphical interface: sheet editing read back with `CsvSeeker`, command building, output parsing, run logs, copying edits back to an original with its formulas, and a window smoke test (skipped without tkinter or a display) |
 
 Useful options:
@@ -702,6 +703,48 @@ vector with its uncertainties and correlation matrix (in %).
 For the test case, the indium points lie between about −4 % and +2 % with χ²ᵥ ≈ 9.7. The matrix shows how
 strongly the dosimeters are correlated through the shared efficiency and nuclear data.
 
+### Simulation sheet: results from another Monte-Carlo code
+
+B2, B3 and B4 normally read the Serpent outputs post-processed by ZPyDosi (`sss_path`, `sss_path_nduc`). If your
+results come from another code, or another version of Serpent, write them in a **simulation sheet**: an `.xlsx`
+workbook with a fixed layout, independent of the code. Point `sss_path` (and `sss_path_nduc`) of the case at
+it; nothing else changes. The GUI fills it by pasting (section 9.2, **Simulation sheet** tab).
+
+| Worksheet | Columns (row 1 = header) | Used by |
+|---|---|---|
+| `info` | key, value: `code`, `power_per_source_neutron` and `power_per_source_neutron_sig`, `keff` and `keff_sig` (optional), `notes` | B4 |
+| `reaction_rates` | `dosimeter`, `iso`, `mt`, `rr`, `rr_sig`: one row per dosimeter, names, iso and mt as in the `dosimeters` table | B4 |
+| `spectra` | `E_low [MeV]`, `E_high [MeV]`, then `<dosimeter>` and `<dosimeter> sig` for each dosimeter: one row per energy group, the flux integrated over the group | B2 |
+| `samples_<position>` | `E_low [MeV]`, `E_high [MeV]`, `stat_rel_sig` (optional), `sample_1`, `sample_2`, …: the group fluxes of each random nuclear-data simulation | B3 |
+
+- **Normalisation** (the one of the Serpent post-processing): per source neutron. `rr = N·Σ_g σ_g·φ_g`, with `N`
+  the atomic density of the target isotope in at/(barn·cm), `σ_g` in barn and `φ_g` the group flux;
+  `power_per_source_neutron` in J per source neutron, so that C = rr × P_reactor / power_per_source_neutron.
+  Uncertainties are absolute, at 1σ. B4 prints `check vs ndup_rr [%]`: the reaction rates recomputed by B2 from
+  your spectra and IRDFF, compared with your `rr`. A few % or more means the spectra and the reaction rates are
+  not normalised the same way.
+- **Energy groups**: any group structure, the same for all the dosimeters of `spectra` (and for all the
+  `samples_` worksheets). The `gr_order` option of B2/B3 merges them 2ⁿ by 2ⁿ; use `gr_order=0` to keep them.
+- **Random samples**: column `sample_k` must be the same simulation in every `samples_` worksheet: the correlations
+  between positions come from there. Each dosimeter uses the worksheet named after its `pos_barre` (`_3` and
+  `_5` are read as `_1`). `sss_path_nduc = sheet.xlsx` uses all the worksheets, `sheet.xlsx C/P1_1` only those.
+- Only what a step needs must be there: `info` and `reaction_rates` are enough for B4 (with B2/B3 run otherwise).
+- When the sheet is edited, the hash keys of B2/B3 change, so their outputs are recomputed.
+
+**Trying it on the test data.** Convert the Serpent test results to a sheet, point a copy of the experiment
+sheet at it, and run walkthrough B as in section 7 (B3 with `gr_order=0`: the samples are already merged 2⁴ by 2⁴):
+
+```python
+from ZPyDosi.SimSheet import serpent_to_sim_data, write_sim_sheet
+pos = "all/C/P1_1/P2_1/P3_1/P4_1/P5_1/P6_1/P7_1/P8_1/P9_1/C2/C3".split("/")
+d = serpent_to_sim_data("test_data/sim_res/input", "test_data/ND_nuis/num", pos, sample_group_order=4)
+write_sim_sheet("sim_expNi_in2.xlsx", d)
+```
+
+B3 then gives the same result as from the Serpent files (to 10⁻¹⁵), and B2 the same reaction rates; the B2
+uncertainties and the C/E vary in the last digits, as between two runs on the Serpent files (both scripts sample
+at random). In the GUI: **Simulation sheet** tab → **Import from Serpent outputs…** → **Use this sheet for the case**.
+
 ---
 
 ## 8. Applying the workflow to your own experiment
@@ -718,7 +761,8 @@ strongly the dosimeters are correlated through the shared efficiency and nuclear
 5. **Check:** `check10.py ... print=True`. Fix any spectrum with `count_diff` > 0.5 %.
 6. **Simulations:** generate and run the Serpent models (`Scripts/ModelsnSim/`: `petale_28_WIP.py`,
    `barre11.py`, `generate_input_pos_unc.py`, `run_multi_sim.py`), then point `sss_path`, `sss_path_nduc` and
-   `sss_path_up_pos` at the results.
+   `sss_path_up_pos` at the results. With another Monte-Carlo code (or another Serpent post-processing), put
+   the results in a simulation sheet instead (end of section 7, *Simulation sheet*).
 7. **C/E:** run `ratioeff5` → `nducup14_WIP` → `nducup_nuis4` (→ `up_pos_2_WIP`) → `irrad2hpge_21_WIP`,
    from one working folder. To analyse several experiments together, join them with `/` in `lcase`.
 
@@ -747,6 +791,7 @@ Tkinter ships with Python on Windows and macOS. On Debian/Ubuntu (WSL included),
 | **Project** | Choose the **workspace**: the folder the scripts run in, where their outputs go, and where the relative paths of the sheets start. Choose the four sheets: experiment (`csv_data`), dosimeters (`csv_dosi`), dosimeter template (`input_exemple.xlsx`) and calibration sheet (`meas_hpge_calib.xlsx`). Pick the case(s) to analyse. **Load the demo data into the workspace** copies `tests/test_data/` and the four test sheets into the workspace. |
 | **Experiment sheets** | Forms for one case of the experiment sheet (dates, paths, small tables), its `dosimeters` table, the global settings (`hpge`, `Gamma_spec_path`, `monitors`, …) and the dosimeter sheet. **New case from this one…** duplicates a case. |
 | **Calibration sheet** | The calibration sheet, in four sub-tabs. **Source measurements**: the cases counted by A3 (spectrum, background, `labo_ref`, energy calibration); each case is checked as the counter will read it (source name taken from the file name, certified or not, material, integration-windows file) and marked ✔, ⚠ or ✖. **Efficiency fits**: the cases of A5 (fit order, `sigma_cut`, `check_cascade`, measurement cases used). **Sources**: `source_description` (certified activities). **Materials and nuclear data**: the data folder, `tab_mat2peak` and `tab_mat2iso`, with **Add material…**. New, duplicate, rename and delete work on both kinds of case. Edits go into the working copy only when you click **Save**. A warning line lists **duplicates** (two cases or sources with the same name, a material listed twice in `tab_mat2peak`/`tab_mat2iso`, a source listed twice in `eff_data`): the scripts would silently use only one of them. |
+| **Simulation sheet** | The simulation results of a case in the code-independent layout of section 7 (*Simulation sheet*). **New sheet for this case…** starts one with the dosimeters of the case; **Import from Serpent outputs…** converts the case's Serpent results; **Use this sheet for the case** writes its path in `sss_path` (and `sss_path_nduc`) of the experiment working copy (the previous values are written in the log). Sub-tabs: **Mean values (B4)** (power, keff, reaction-rate table), **Spectra (B2)**, **Random samples (B3)**, and **Checks** against the dosimeters of the case. Copy the numbers from your code's output or a spreadsheet and click **Paste** (or load a text file): tabs, semicolons, commas or spaces, decimal commas and `1.0D-05` are read; choose whether the energies are in MeV, keV or eV, the fluxes integrated over the group, per unit lethargy or per MeV, the uncertainties absolute, relative or in %, and tick *listed from high to low energy* if needed. **Save** keeps the previous file as `<name>.previous.xlsx`. |
 | **A · Spectrometry** | Steps A1–A6, one page each: inputs, **Run**, and the parsed results (fit coefficients, count tables, dropped lines, check table with differences above 0.5 % highlighted). Buttons write the results back where the next step needs them: A1 writes `a`, `b` into the template or the calibration sheet; A5 writes `calib.txt` into the `hpge` row; A6 copies the recounted values into the `dosimeters` table. |
 | **B · Counts → C/E** | Steps B1–B4 with their options. **Run all steps in order** chains them. B4 shows the C/E-1 table and opens the figures. |
 
@@ -812,6 +857,7 @@ A2 opens matplotlib windows: it needs a display and python3-tk.
 | High memory use in `nducup*` | Increase `gr_order`. |
 | `ERROR - check_cascade.txt file does not exist` in `spectrum_calib2` | Run `check_cascade1.py` (A4) in the same folder, or set `check_cascade` to `False` in the calibration block. |
 | `FileNotFoundError: data_spectrometry/...` in `check_cascade1` | It reads `data_spectrometry/` in the **current** folder; link or copy it there (see A4). |
+| `ERROR - DataIrrad - ... reaction_rates: no row for the dosimeter X` (or `spectra: no spectrum ...`, `position P of the dosimeter X is not among the positions ...`) | The simulation sheet of the case lacks that dosimeter or position. The **Checks** sub-tab of the Simulation sheet tab lists what is missing. |
 | `spectrum_calib2` stops on a missing `spectrum_count_out/<source>` | Run `spectrum_counter11.py` (A3) for every source listed in `eff_data`. |
 
 ---

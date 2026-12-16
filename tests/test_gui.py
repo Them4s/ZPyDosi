@@ -284,10 +284,15 @@ def test_gui_smoke(tmp_path, monkeypatch):
     try:
         app.project_changed()
         app.update()
-        for step in ("A1", "A3", "A5", "A6", "B1", "B4"):
+        for step in ("A1", "A3", "A5", "A6", "B1", "B3", "B4"):
             app.show_page(step)
             app.update()
         assert st.TITLES["A1"]
+        app.nb.select(app.sim_tab)       # the demo case uses Serpent outputs: no simulation sheet open
+        app.update()
+        assert app.sim_tab.case.get() == CASE
+        assert "No simulation sheet" in app.sim_tab.checks.get("1.0", "end")
+        assert app.pages["B3"].gr.get() == "4"
     finally:
         app.destroy()
     shutil.rmtree(tmp_path / "test_data", ignore_errors=True)

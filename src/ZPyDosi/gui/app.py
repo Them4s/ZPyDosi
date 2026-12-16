@@ -18,6 +18,7 @@ from .calib_tab import CalibTab
 from .experiment_tab import ExperimentTab
 from .pages import PAGES_A, PAGES_B
 from .runner import ScriptRunner
+from .sim_tab import SimTab
 from .sheets import ExperimentSheet
 from .widgets import PAD, LogView, PathField, ScrollFrame, wrap_label
 from .workspace import Project, demo_dir, load_demo, open_path, repo_root, src_dir_for
@@ -349,6 +350,8 @@ class App(tk.Tk):
         self.nb.add(self.experiment_tab, text="  Experiment sheets  ")
         self.calib_tab = CalibTab(self.nb, self)
         self.nb.add(self.calib_tab, text="  Calibration sheet  ")
+        self.sim_tab = SimTab(self.nb, self)
+        self.nb.add(self.sim_tab, text="  Simulation sheet  ")
         self.tab_a = WalkthroughTab(self.nb, self, PAGES_A,
                                     "Walkthrough A — spectrometry. A1–A2 once per detector / material; A3–A5 for "
                                     "the efficiency calibration; A6 for every experiment.")
@@ -403,6 +406,10 @@ class App(tk.Tk):
             self.calib_tab.load()
         except Exception as exc:
             self.log.append(f"# could not read the calibration sheet: {exc}", "err")
+        try:
+            self.sim_tab.load()
+        except Exception as exc:
+            self.log.append(f"# could not read the simulation sheet: {exc}", "err")
 
     def refresh_pages(self, only=None):
         for step, page in self.pages.items():
@@ -523,7 +530,7 @@ class App(tk.Tk):
         if self.runner.busy and not messagebox.askyesno("Quit", "A script is running. Stop it and quit?", parent=self):
             return
         self.runner.stop()
-        if not (self.experiment_tab.maybe_save() and self.calib_tab.maybe_save()):
+        if not (self.experiment_tab.maybe_save() and self.calib_tab.maybe_save() and self.sim_tab.maybe_save()):
             return
         self.project.save()
         self.destroy()
